@@ -1,0 +1,7 @@
+[package]
+name = "derive-pda"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+solana-program="5.1"

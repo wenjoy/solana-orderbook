@@ -1,0 +1,30 @@
+[workspace]
+members = [
+"tools/derive-pda"
+]
+[package]
+name = "orderbook-programs"
+version = "0.1.0"
+edition = "2024"
+
+[[bin]]
+name="init-market"
+path="src/bin/init_market.rs"
+required-features=["tools"]
+
+[lib]
+crate-type = ["cdylib", "lib"]
+name = "orderbook_programs"
+
+[features]
+tools=["dep:solana-sdk", "dep:serde_json", "dep:solana-client"]
+
+[dependencies]
+solana-program = "5.1"
+borsh = "1"
+borsh-derive = "1"
+solana-system-interface = { version = "3.3", features = ["bincode"] }
+spl-token-interface = "3.0.0"
+solana-sdk = {version = "5.0.0", optional=true}
+serde_json = {version="1.0.154", optional=true}
+solana-client = {version="4.4.1", optional=true}
