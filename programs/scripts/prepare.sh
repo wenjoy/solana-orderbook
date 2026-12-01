@@ -12,22 +12,19 @@ cargo build --bins --features tools
 INIT_MARKET="./target/debug/init-market"
 
 echo "=== 1. Deploy Program ==="
-# cargo build-sbf
-# PROGRAM_ID=$(solana program deploy \
-#   -u "$RPC_URL" \
-#   target/deploy/orderbook_programs.so | awk '/Program Id:/ {print $3}')
-PROGRAM_ID="7znWd5GLn6aeay12iovNZWtRC8yau6H5Ee87vDTe4zbz"
+cargo build-sbf
+PROGRAM_ID=$(solana program deploy \
+  -u "$RPC_URL" \
+  target/deploy/orderbook_programs.so | awk '/Program Id:/ {print $3}')
 echo "Program ID: $PROGRAM_ID"
 
 echo "=== 2. Create Base Mint ==="
-# BASE_MINT=$(spl-token create-token -u "$RPC_URL" | awk '/Creating token/ {print $3}')
-# echo "Base Mint: $BASE_MINT"
-BASE_MINT="7k84U6AaEnd6tcP1DS8U9wHS3JnmGWv1VzV6kk5LN4SZ"
+BASE_MINT=$(spl-token create-token -u "$RPC_URL" | awk '/Creating token/ {print $3}')
+echo "Base Mint: $BASE_MINT"
 
 echo "=== 3. Create Quote Mint ==="
-# QUOTE_MINT=$(spl-token create-token -u "$RPC_URL" | awk '/Creating token/ {print $3}')
-# echo "Quote Mint: $QUOTE_MINT"
-QUOTE_MINT="FXqhxjxxdAyEfjCJgtn5pk7rgTJQZinBPkvfnCRgDV2M"
+QUOTE_MINT=$(spl-token create-token -u "$RPC_URL" | awk '/Creating token/ {print $3}')
+echo "Quote Mint: $QUOTE_MINT"
 
 echo "=== 4. create market onchain ==="
 MARKET_PDA=$("$DERIVE" market "$PROGRAM_ID" "$BASE_MINT" "$QUOTE_MINT")
