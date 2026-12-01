@@ -9,7 +9,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-deploy_secret_123}
       POSTGRES_DB: orderbook_markets
     ports:
-      - "16432:5432" # 错开本地开发默认的 6432 端口
+      - "16432:5432" # Isolated from local dev port 6432
     volumes:
       - pgdata_deployed:/var/lib/postgresql/data
       - ./server/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
@@ -36,7 +36,7 @@ services:
     volumes:
       - ~/.config/solana:/root/.config/solana:ro
     ports:
-      - "18080:8080" # 错开本地开发默认的 8080 端口
+      - "18080:8080" # Isolated from local dev port 8080
 
   web:
     build:
@@ -46,29 +46,13 @@ services:
         VITE_API_URL: /api
         VITE_WS_URL: /ws
         VITE_SOLANA_RPC: /rpc
+        VITE_FAUCET_URL: /api/onchain/request_token_airdrop
         VITE_SETTLEMENT_PROGRAM_ID: ${SETTLEMENT_PROGRAM_ID}
     restart: unless-stopped
     depends_on:
       - server
     ports:
-      - "3000:80" # 错开本地 Vite 默认的 5173 端口
-
-  # 仅在首次部署或重置 Devnet 市场时运行：
-  # docker compose --env-file .env.deploy -f docker-compose.deploy.yml --profile init run --rm deployer
-  deployer:
-    build:
-      context: ./programs
-      dockerfile: Dockerfile.init
-    profiles: ["init"]
-    depends_on:
-      postgres:
-        condition: service_healthy
-    environment:
-      DATABASE_URL: postgres://orderbook:${POSTGRES_PASSWORD:-deploy_secret_123}@postgres:5432/orderbook_markets
-      SOLANA_RPC_URL: ${SOLANA_RPC_URL}
-      SETTLEMENT_PROGRAM_ID: ${SETTLEMENT_PROGRAM_ID}
-    volumes:
-      - ~/.config/solana:/root/.config/solana:ro
+      - "3000:80" # Isolated from local Vite port 5173
 
 volumes:
   pgdata_deployed:

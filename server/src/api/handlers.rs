@@ -346,7 +346,7 @@ pub async fn initialize_vault(
     }))
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, sqlx::FromRow)]
 pub struct GetMarketsResult {
     id: i64,
     symbol: String,
@@ -357,14 +357,9 @@ pub struct GetMarketsResult {
 }
 pub async fn get_markets(State(state): State<AppState>) -> ApiResult<Json<Vec<GetMarketsResult>>> {
     let pool = state.pool;
-    let res = sqlx::query_as!(
-        GetMarketsResult,
-        r#"
-        select * from markets;
-        "#
-    )
-    .fetch_all(&pool)
-    .await;
+    let res = sqlx::query_as::<_, GetMarketsResult>("select id, symbol, base_symbol, quote_symbol, base_mint, quote_mint from markets")
+        .fetch_all(&pool)
+        .await;
 
     match res {
         Ok(data) => Ok(Json(data)),
