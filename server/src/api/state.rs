@@ -5,13 +5,25 @@ use crate::{
     persist,
 };
 use reqwest::Client;
-use sqlx::PgPool;
+use sqlx::{PgPool, Pool, Postgres};
 use std::{collections::VecDeque, env, sync::Arc};
 use tokio::sync::{RwLock, broadcast};
 
 pub type SharedEngine = Arc<RwLock<MatchingEngine>>;
 
 const MAX_RECENT_TRADES: usize = 200;
+
+async fn init_pool() -> Pool<Postgres> {
+    let database_url = env::var("DATABASE_URL").expect("databse no config");
+    let pool = sqlx::postgres::PgPool::connect(&database_url)
+        .await
+        .expect("connect to database error");
+    sqlx::migrate!("./migrations")
+        .run(&pool)
+        .await
+        .expect("migrations failed");
+    pool
+}
 
 #[derive(Clone)]
 pub struct AppState {
@@ -63,7 +75,6 @@ impl AppState {
     }
 
     pub async fn load_persisted() -> Self {
-        let database_url = env::var("DATABASE_URL").expect("databse no config");
         let snap = persist::load().await;
 
         let mut engine = MatchingEngine::new();
@@ -86,9 +97,7 @@ impl AppState {
             engine: Arc::new(RwLock::new(engine)),
             recent_trades: Arc::new(RwLock::new(recent)),
             settlement,
-            pool: sqlx::postgres::PgPool::connect(&database_url)
-                .await
-                .expect("connect to database error"),
+            pool: init_pool().await,
         }
     }
 
