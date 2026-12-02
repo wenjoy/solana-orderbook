@@ -168,7 +168,7 @@ pub async fn load() -> Snapshot {
         r#"
         select taker_order_id, maker_order_id, price, quantity, taker_side, taker_user, maker_user,market,timestamp 
         from recent_trades
-        order by seq DESC
+        order by seq ASC
         limit 500
         "#,
     )
