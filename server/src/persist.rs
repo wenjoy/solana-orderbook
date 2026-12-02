@@ -283,7 +283,8 @@ async fn save_snapshot(pool: &PgPool, snapshot: &Snapshot) -> Result<(), sqlx::E
                 $5,
                 $6,
                 $7,
-                $8
+                $8,
+                $9
                 )
             "#,
         )
