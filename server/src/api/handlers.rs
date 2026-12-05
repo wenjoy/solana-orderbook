@@ -1,4 +1,4 @@
-use std::str::FromStr;
+use std::{collections::BTreeMap, str::FromStr};
 
 use axum::{
     Json,
@@ -357,9 +357,11 @@ pub struct GetMarketsResult {
 }
 pub async fn get_markets(State(state): State<AppState>) -> ApiResult<Json<Vec<GetMarketsResult>>> {
     let pool = state.pool;
-    let res = sqlx::query_as::<_, GetMarketsResult>("select id, symbol, base_symbol, quote_symbol, base_mint, quote_mint from markets")
-        .fetch_all(&pool)
-        .await;
+    let res = sqlx::query_as::<_, GetMarketsResult>(
+        "select id, symbol, base_symbol, quote_symbol, base_mint, quote_mint from markets",
+    )
+    .fetch_all(&pool)
+    .await;
 
     match res {
         Ok(data) => Ok(Json(data)),
@@ -422,4 +424,74 @@ pub async fn rpc_proxy(State(state): State<AppState>, body: Bytes) -> ApiResult<
     })?;
 
     Ok((status, [(header::CONTENT_TYPE, "application/json")], body).into_response())
+}
+
+#[derive(Debug, Serialize, Default)]
+pub struct Candle {
+    time: i64,
+    open: i64,
+    close: i64,
+    high: i64,
+    low: i64,
+    volume: i64,
+}
+#[derive(Debug, Deserialize)]
+pub struct CandleRequest {
+    market: String,
+    start: Option<i64>,
+    end: Option<i64>,
+    interval: Option<i64>,
+}
+pub enum Interval {
+    OneMin,
+    FiveMin,
+    FifteenMin,
+    OneHour,
+    FourHour,
+    OneDay,
+}
+pub async fn candles(
+    State(state): State<AppState>,
+    Json(req): Json<CandleRequest>,
+) -> ApiResult<Json<Vec<Candle>>> {
+    let pool = state.pool;
+    let inerval = req.interval.unwrap_or(60);
+    let trade_rows = sqlx::query!(
+        "select price, quantity, timestamp  from recent_trades order by timestamp ASC"
+    )
+    .fetch_all(&pool)
+    .await
+    .map_err(|e| {
+        eprintln!("fetch trade error: {e}");
+        ApiError::Internale("internal error".into())
+    })?;
+
+    let mut buckets: BTreeMap<i64, Candle> = BTreeMap::new();
+
+    for trade in trade_rows {
+        let Some(ts) = trade.timestamp else {
+            continue;
+        };
+
+        let bucket_time = ts.div_euclid(inerval) * inerval;
+        buckets
+            .entry(bucket_time)
+            .and_modify(|c| {
+                c.high = c.high.max(trade.price);
+                c.low = c.low.min(trade.price);
+                c.close = trade.price;
+                c.volume += trade.quantity;
+            })
+            .insert_entry(Candle {
+                time: bucket_time,
+                open: trade.price,
+                close: trade.price,
+                high: trade.price,
+                low: trade.price,
+                volume: trade.quantity,
+            });
+    }
+
+    let candles = buckets.into_values().collect();
+    Ok(Json(candles))
 }
