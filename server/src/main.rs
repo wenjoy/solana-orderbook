@@ -19,6 +19,7 @@ async fn main() {
         .route("/trades", get(handlers::get_recent_trades))
         .route("/settlements", get(handlers::list_settlements))
         .route("/markets", get(handlers::get_markets))
+        .route("/candles", get(handlers::candles))
         .route("/ws", get(handlers::ws_handler))
         .route(
             "/onchain/request_token_airdrop",

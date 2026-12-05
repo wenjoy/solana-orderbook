@@ -436,7 +436,7 @@ pub struct Candle {
     volume: i64,
 }
 #[derive(Debug, Deserialize)]
-pub struct CandleRequest {
+pub struct CandleQuery {
     market: String,
     start: Option<i64>,
     end: Option<i64>,
@@ -452,10 +452,10 @@ pub enum Interval {
 }
 pub async fn candles(
     State(state): State<AppState>,
-    Json(req): Json<CandleRequest>,
+    Query(params): Query<CandleQuery>,
 ) -> ApiResult<Json<Vec<Candle>>> {
     let pool = state.pool;
-    let inerval = req.interval.unwrap_or(60);
+    let inerval = params.interval.unwrap_or(60);
     let trade_rows = sqlx::query!(
         "select price, quantity, timestamp  from recent_trades order by timestamp ASC"
     )
