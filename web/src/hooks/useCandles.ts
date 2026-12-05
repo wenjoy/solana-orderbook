@@ -42,7 +42,7 @@ export function useCandles(params: {
   const marketAddress = useMemo(() => safeMarketAddress(market), [market]);
   const [candles, setCandles] = useState<Candle[]>([]);
   const [loading, setLoading] = useState(false);
-  const [source, setSource] = useState<CandleSource>("mock");
+  const [source, setSource] = useState<CandleSource>();
   const [error, setError] = useState<string | null>(null);
 
   const decimalsRef = useRef({ baseDecimals, quoteDecimals });
@@ -84,8 +84,6 @@ export function useCandles(params: {
       setSource("api");
     } catch (e) {
       // Backend /candles not ready yet → fall back to deterministic mock data
-      setCandles(buildMock());
-      setSource("mock");
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       setLoading(false);
