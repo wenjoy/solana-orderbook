@@ -440,22 +440,42 @@ pub struct CandleQuery {
     market: String,
     start: Option<i64>,
     end: Option<i64>,
-    interval: Option<i64>,
+    interval: Option<Interval>,
 }
+#[derive(Debug, Deserialize, Default)]
 pub enum Interval {
+    #[serde(rename = "1m")]
     OneMin,
+    #[serde(rename = "5m")]
     FiveMin,
+    #[serde(rename = "15m")]
+    #[default]
     FifteenMin,
+    #[serde(rename = "1h")]
     OneHour,
+    #[serde(rename = "4h")]
     FourHour,
+    #[serde(rename = "1d")]
     OneDay,
+}
+impl Interval {
+    pub fn secs(self) -> i64 {
+        match self {
+            Interval::OneMin => 60,
+            Interval::FiveMin => 300,
+            Interval::FifteenMin => 900,
+            Interval::OneHour => 3_600,
+            Interval::FourHour => 14_400,
+            Interval::OneDay => 86_400,
+        }
+    }
 }
 pub async fn candles(
     State(state): State<AppState>,
     Query(params): Query<CandleQuery>,
 ) -> ApiResult<Json<Vec<Candle>>> {
     let pool = state.pool;
-    let inerval = params.interval.unwrap_or(60);
+    let inerval = params.interval.unwrap_or_default().secs();
     let trade_rows = sqlx::query!(
         "select price, quantity, timestamp  from recent_trades order by timestamp ASC"
     )
