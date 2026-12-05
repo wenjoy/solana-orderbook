@@ -29,7 +29,6 @@ import { TradeSetupModal } from "./components/TradeSetupModal";
 import { useTradingAccount } from "./hooks/useTradingAccount";
 import { useMarketDecimals } from "./hooks/useMarketDecimals";
 import { useCandles } from "./hooks/useCandles";
-import { rawPriceToHuman } from "./lib/candles";
 
 type Tab = "trade" | "debug";
 
@@ -110,24 +109,9 @@ export default function App() {
   const [setupModalOpen, setSetupModalOpen] = useState(false);
   const [modalSawMissing, setModalSawMissing] = useState(false);
 
-  const anchorHumanPrice = useMemo(() => {
-    if (baseDecimals == null || quoteDecimals == null) return 2.0;
-    const bestBid = bids[0]
-      ? rawPriceToHuman(bids[0].price, baseDecimals, quoteDecimals)
-      : null;
-    const bestAsk = asks[0]
-      ? rawPriceToHuman(asks[0].price, baseDecimals, quoteDecimals)
-      : null;
-    if (bestBid != null && bestAsk != null) return (bestBid + bestAsk) / 2;
-    return bestBid ?? bestAsk ?? 2.0;
-  }, [bids, asks, baseDecimals, quoteDecimals]);
-
   const candleFeed = useCandles({
     market,
     interval: candleInterval,
-    baseDecimals,
-    quoteDecimals,
-    anchorHumanPrice,
   });
 
   const showToast = useCallback((msg: string) => {
@@ -440,7 +424,7 @@ export default function App() {
                 baseDecimals={baseDecimals}
                 quoteDecimals={quoteDecimals}
                 loading={candleFeed.loading}
-                source={candleFeed.source}
+                error={candleFeed.error}
                 onRefresh={() => void candleFeed.refresh()}
               />
               <div className="grid gap-4 lg:grid-cols-9">

@@ -115,18 +115,18 @@ export const api = {
   trades: () => json<{ trades: Trade[] }>("/trades").then((r) => r.trades),
 
   candles: (params: {
-    market?: string;
+    market: string;
     interval: CandleInterval;
-    from?: number;
-    to?: number;
-    limit?: number;
+    start?: number;
+    end?: number;
   }) => {
-    const sp = new URLSearchParams({ interval: params.interval });
-    if (params.market) sp.set("market", params.market);
-    if (params.from != null) sp.set("from", String(params.from));
-    if (params.to != null) sp.set("to", String(params.to));
-    if (params.limit != null) sp.set("limit", String(params.limit));
-    return json<{ candles: Candle[] }>(`/candles?${sp}`).then((r) => r.candles);
+    const sp = new URLSearchParams({
+      market: params.market,
+      interval: params.interval,
+    });
+    if (params.start != null) sp.set("start", String(params.start));
+    if (params.end != null) sp.set("end", String(params.end));
+    return json<Candle[]>(`/candles?${sp}`);
   },
 
   markets: () =>

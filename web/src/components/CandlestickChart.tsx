@@ -13,7 +13,6 @@ import {
 } from "lightweight-charts";
 import type { MarketPair } from "../markets";
 import type { Candle, CandleInterval } from "../types";
-import type { CandleSource } from "../hooks/useCandles";
 import {
   CANDLE_INTERVALS,
   rawPriceToHuman,
@@ -28,7 +27,7 @@ type Props = {
   baseDecimals: number | null;
   quoteDecimals: number | null;
   loading: boolean;
-  source: CandleSource;
+  error?: string | null;
   onRefresh: () => void;
 };
 
@@ -67,7 +66,7 @@ export function CandlestickChart({
   baseDecimals,
   quoteDecimals,
   loading,
-  source,
+  error,
   onRefresh,
 }: Props) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -244,12 +243,12 @@ export function CandlestickChart({
     candleSeries.setData(candleData);
     volumeSeries.setData(volumeData);
 
-    const contextKey = `${market?.id ?? "none"}:${interval}:${source}`;
+    const contextKey = `${market?.id ?? "none"}:${interval}`;
     if (bars.length > 0 && fittedContextRef.current !== contextKey) {
       fittedContextRef.current = contextKey;
       chart.timeScale().fitContent();
     }
-  }, [bars, market?.id, interval, source]);
+  }, [bars, market?.id, interval]);
 
   const activeBar = hovered ?? bars[bars.length - 1] ?? null;
   const isUp = activeBar ? activeBar.close >= activeBar.open : true;
@@ -267,14 +266,6 @@ export function CandlestickChart({
             <span className="text-xs font-semibold uppercase tracking-wider text-gray-300">
               {market ? `${market.baseSymbol} / ${market.quoteSymbol}` : "Chart"}
             </span>
-            {source === "mock" && (
-              <span
-                className="rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-300"
-                title="Showing mock OHLCV data until backend GET /candles is available"
-              >
-                Mock
-              </span>
-            )}
           </div>
 
           {activeBar && (
@@ -366,10 +357,14 @@ export function CandlestickChart({
       <div className="relative h-[360px] w-full bg-surface-1">
         <div ref={containerRef} className="h-full w-full" />
         {!loading && bars.length === 0 && (
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-            <p className="text-xs text-gray-500">
-              No candle data for {interval} yet
-            </p>
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-4 text-center">
+            {error ? (
+              <p className="text-xs text-ask">Failed to load candles: {error}</p>
+            ) : (
+              <p className="text-xs text-gray-500">
+                No candle data for {interval} yet
+              </p>
+            )}
           </div>
         )}
       </div>
