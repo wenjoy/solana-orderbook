@@ -493,6 +493,8 @@ pub async fn candles(
             continue;
         };
 
+        let ts = ts / 1000;
+
         let bucket_time = ts.div_euclid(inerval) * inerval;
         buckets
             .entry(bucket_time)
@@ -502,7 +504,7 @@ pub async fn candles(
                 c.close = trade.price;
                 c.volume += trade.quantity;
             })
-            .insert_entry(Candle {
+            .or_insert(Candle {
                 time: bucket_time,
                 open: trade.price,
                 close: trade.price,
