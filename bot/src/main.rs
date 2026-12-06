@@ -35,7 +35,14 @@ fn main() {
     println!("Hello, world!");
 }
 
-fn plan_tick(a: i32, b: i32, c: i32, d: bool, e: &[u8], f: &BotConfig) -> (u64, Vec<BotAction>) {
+fn plan_tick(
+    a: i32,
+    b: i32,
+    c: i32,
+    d: bool,
+    e: &[String],
+    f: &BotConfig,
+) -> (u64, Vec<BotAction>) {
     let mut actions = vec![];
     actions.push(BotAction::PlaceOrder {
         role: AccountRole::Taker,
@@ -65,7 +72,42 @@ mod tests {
     }
 
     #[test]
-    fn test_odd_tick_quotes_cleanly_without_cross() {}
+    fn test_odd_tick_quotes_cleanly_without_cross() {
+        let config = test_config();
+        let old_orders = vec!["uuid-1".to_string(), "uuid-2".to_string()];
+
+        let (next_mid, actions) = plan_tick(150_000000, 1, 0, true, &old_orders, &config);
+        assert_eq!(next_mid, 150_000000);
+        assert_eq!(actions.len(), 8);
+
+        let higest_bid = actions
+            .iter()
+            .filter_map(|a| match a {
+                BotAction::PlaceOrder {
+                    side: Side::Bid,
+                    price,
+                    ..
+                } => Some(*price),
+                _ => None,
+            })
+            .max()
+            .unwrap();
+
+        let lowest_ask = actions
+            .iter()
+            .filter_map(|a| match a {
+                BotAction::PlaceOrder {
+                    side: Side::Ask,
+                    price,
+                    ..
+                } => Some(*price),
+                _ => None,
+            })
+            .min()
+            .unwrap();
+
+        assert!(higest_bid < lowest_ask);
+    }
     #[test]
     fn test_even_tick_emits_taker_order_matching_level_1() {
         let config = test_config();
