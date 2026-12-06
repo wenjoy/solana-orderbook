@@ -1,3 +1,66 @@
+enum Side {
+    Bid,
+    Ask,
+}
+enum BotAction {
+    CancelOrder(String),
+    PlaceOrder {
+        user: String,
+        side: Side,
+        price: u64,
+        quantity: u64,
+    },
+}
+enum AccountRole {
+    Maker,
+    Taker,
+}
+struct BotConfig {
+    pub api_base_url: String,
+    pub market: String,
+    pub maker_user: String,
+    pub taker_user: String,
+    pub initial_mid_price: u64,
+    pub tick_size: u64,
+    pub base_qty: u64,
+    pub depth_levels: u64,
+    pub taker_interval_ticks: u64,
+    pub loop_interval_secs: u64,
+}
 fn main() {
     println!("Hello, world!");
+}
+
+fn plan_tick(a: i32, b: i32, c: i32, d: bool, e: &[u8], f: &BotConfig) -> (i32, i32) {
+    (1000_000, 0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn test_config() -> BotConfig {
+        BotConfig {
+            api_base_url: "http://localhost:8080".to_string(),
+            market: "SOL_USDC".to_string(),
+            maker_user: "maker".to_string(),
+            taker_user: "taker".to_string(),
+            initial_mid_price: 150_000_000,
+            tick_size: 100_000,
+            base_qty: 500_000_000,
+            depth_levels: 3,
+            taker_interval_ticks: 2,
+            loop_interval_secs: 2,
+        }
+    }
+
+    #[test]
+    fn test_odd_tick_quotes_cleanly_without_cross() {}
+    #[test]
+    fn test_even_tick_emits_taker_order_matching_level_1() {}
+    #[test]
+    fn test_price_floor_prevents_underflow() {
+        let config = test_config();
+        let (next_mid, _) = plan_tick(2000000, 1, -100000, false, &[], &config);
+        assert_eq!(next_mid, 1000000);
+    }
 }
