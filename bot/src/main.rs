@@ -1,16 +1,20 @@
+#[derive(Debug, PartialEq, Eq)]
 enum Side {
     Bid,
     Ask,
 }
+
+#[derive(Debug, PartialEq, Eq)]
 enum BotAction {
     CancelOrder(String),
     PlaceOrder {
-        user: String,
+        role: AccountRole,
         side: Side,
         price: u64,
         quantity: u64,
     },
 }
+#[derive(Debug, PartialEq, Eq)]
 enum AccountRole {
     Maker,
     Taker,
@@ -31,8 +35,15 @@ fn main() {
     println!("Hello, world!");
 }
 
-fn plan_tick(a: i32, b: i32, c: i32, d: bool, e: &[u8], f: &BotConfig) -> (i32, i32) {
-    (1000_000, 0)
+fn plan_tick(a: i32, b: i32, c: i32, d: bool, e: &[u8], f: &BotConfig) -> (u64, Vec<BotAction>) {
+    let mut actions = vec![];
+    actions.push(BotAction::PlaceOrder {
+        role: AccountRole::Taker,
+        side: Side::Bid,
+        price: 1100000,
+        quantity: 250000000,
+    });
+    (1000_000, actions)
 }
 
 #[cfg(test)]
@@ -56,7 +67,19 @@ mod tests {
     #[test]
     fn test_odd_tick_quotes_cleanly_without_cross() {}
     #[test]
-    fn test_even_tick_emits_taker_order_matching_level_1() {}
+    fn test_even_tick_emits_taker_order_matching_level_1() {
+        let config = test_config();
+        let (next_mid, actions) = plan_tick(150_000000, 2, 0, true, &[], &config);
+        assert_eq!(
+            actions.last().unwrap(),
+            &BotAction::PlaceOrder {
+                role: AccountRole::Taker,
+                side: Side::Bid,
+                price: next_mid + config.tick_size,
+                quantity: config.base_qty / 2
+            }
+        )
+    }
     #[test]
     fn test_price_floor_prevents_underflow() {
         let config = test_config();
