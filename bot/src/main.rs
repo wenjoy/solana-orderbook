@@ -36,21 +36,70 @@ fn main() {
 }
 
 fn plan_tick(
-    a: i32,
-    b: i32,
-    c: i32,
-    d: bool,
-    e: &[String],
-    f: &BotConfig,
+    current_mid: u64,
+    tick: u64,
+    price_step: i64,
+    taker_is_buy: bool,
+    maker_open_order_ids: &[String],
+    cfg: &BotConfig,
 ) -> (u64, Vec<BotAction>) {
+    // get next_mid
+    let min_allowd_price = cfg.tick_size.saturating_mul(10);
+    let delta = price_step.saturating_mul(cfg.tick_size as i64);
+    let next_mid = current_mid
+        .saturating_add_signed(delta)
+        .max(min_allowd_price);
+
     let mut actions = vec![];
-    actions.push(BotAction::PlaceOrder {
-        role: AccountRole::Taker,
-        side: Side::Bid,
-        price: 1100000,
-        quantity: 250000000,
-    });
-    (1000_000, actions)
+    // eat open order
+    for order_id in maker_open_order_ids {
+        actions.push(BotAction::CancelOrder(order_id.clone()));
+    }
+
+    let quantity = cfg.base_qty;
+    // order action
+    for level in 1..cfg.depth_levels {
+        let spread_offset = cfg.tick_size.saturating_mul(level);
+        let level_quantity = cfg.base_qty.saturating_mul(level);
+
+        let bid_price = next_mid.saturating_sub(spread_offset);
+        let ask_price = next_mid.saturating_add(spread_offset);
+
+        actions.push(BotAction::PlaceOrder {
+            role: AccountRole::Maker,
+            side: Side::Bid,
+            price: bid_price,
+            quantity: level_quantity,
+        });
+        actions.push(BotAction::PlaceOrder {
+            role: AccountRole::Maker,
+            side: Side::Ask,
+            price: ask_price,
+            quantity: level_quantity,
+        });
+
+        if cfg.taker_interval_ticks > 0 && tick.is_multiple_of(cfg.taker_interval_ticks) {
+            let taker_qty = (cfg.base_qty / 2).max(1);
+
+            if taker_is_buy {
+                actions.push(BotAction::PlaceOrder {
+                    role: AccountRole::Taker,
+                    side: Side::Bid,
+                    price: next_mid.saturating_add(cfg.tick_size),
+                    quantity: taker_qty,
+                });
+            } else {
+                actions.push(BotAction::PlaceOrder {
+                    role: AccountRole::Taker,
+                    side: Side::Ask,
+                    price: next_mid.saturating_sub(cfg.tick_size),
+                    quantity: taker_qty,
+                });
+            }
+        }
+    }
+
+    (next_mid, actions)
 }
 
 #[cfg(test)]
