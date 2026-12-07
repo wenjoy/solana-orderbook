@@ -1,5 +1,6 @@
-use std::{error::Error, time::Duration};
+use std::{error::Error, thread::sleep, time::Duration};
 
+use rand::Rng;
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 
@@ -186,8 +187,56 @@ impl MarketMakerRunner {
         }
         Ok(())
     }
-    async fn run(&mut self) -> Box<dyn Error> {
-        todo!()
+    async fn run(&mut self) -> Result<(), Box<dyn Error>> {
+        println!("Starting Stage-1 MM Bot on market: {}", self.cfg.market);
+        println!("  Maker Pubkey: {}", self.cfg.maker_user);
+        println!("  Taker Pubkey: {}", self.cfg.taker_user);
+
+        let mut tick: u64 = 0;
+        loop {
+            tick += 1;
+
+            let open_ids = match self.fetch_maker_open_orders().await {
+                Ok(ids) => ids,
+                Err(err) => {
+                    eprintln!("[Tick {tick}] Error fetching open orders: {err:#}");
+                    sleep(Duration::from_secs(self.cfg.loop_interval_secs));
+                    continue;
+                }
+            };
+
+            let (price_step, taker_is_buy) = {
+                let mut rng = rand::rng();
+                (rng.random_range(-2..=2), rng.random_bool(0.5))
+            };
+
+            let (next_mid, actions) = plan_tick(
+                self.current_mid_price,
+                tick,
+                price_step,
+                taker_is_buy,
+                &open_ids,
+                &self.cfg,
+            );
+
+            self.current_mid_price = next_mid;
+
+            let actions_count = actions.len();
+            for action in actions {
+                if let Err(err) = self.execute_action(action).await {
+                    eprintln!("[Tick {tick}] Action execution error: {err:#}");
+                }
+            }
+
+            println!(
+                "[Tick {tick}] Mid Price: {} | Canceled: {} | Executed Actions: {}",
+                self.current_mid_price,
+                open_ids.len(),
+                actions_count
+            );
+
+            sleep(Duration::from_secs(self.cfg.loop_interval_secs));
+        }
     }
 }
 
