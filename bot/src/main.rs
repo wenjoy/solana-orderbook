@@ -1,6 +1,6 @@
-use std::error::Error;
+use std::{error::Error, time::Duration};
 
-use reqwest::{Client, Error};
+use reqwest::Client;
 
 #[derive(Debug, PartialEq, Eq)]
 enum Side {
@@ -113,7 +113,16 @@ struct MarketMakerRunner {
 }
 impl MarketMakerRunner {
     fn new(cfg: BotConfig) -> Self {
-        todo!()
+        let current_mid_price = cfg.initial_mid_price;
+        Self {
+            // 设置 5 秒 HTTP 超时，防止后端卡顿时 Bot 无限期挂起
+            client: Client::builder()
+                .timeout(Duration::from_secs(5))
+                .build()
+                .expect("failed to build reqwest client"),
+            cfg,
+            current_mid_price,
+        }
     }
     async fn fetch_maker_open_orders(&self) -> Result<Vec<String>, Box<dyn Error>> {
         todo!()
