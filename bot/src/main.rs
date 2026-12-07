@@ -1,9 +1,9 @@
 use std::{error::Error, time::Duration};
 
 use reqwest::Client;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, Clone, Copy, Serialize)]
 enum Side {
     Bid,
     Ask,
@@ -106,6 +106,15 @@ fn plan_tick(
 
     (next_mid, actions)
 }
+
+#[derive(Debug, Serialize)]
+struct PlaceOrderRequest<'a> {
+    side: Side,
+    price: u64,
+    quantity: u64,
+    user: &'a str,
+    market: &'a str,
+}
 #[derive(Debug, Deserialize)]
 struct OpenOrderResponse {
     id: String,
@@ -137,7 +146,45 @@ impl MarketMakerRunner {
         Ok(orders.into_iter().map(|o| o.id).collect())
     }
     async fn execute_action(&self, action: BotAction) -> Result<(), Box<dyn Error>> {
-        todo!()
+        match action {
+            BotAction::CancelOrder(order_id) => {
+                let url = format!("{}/orders/{}", self.cfg.api_base_url, order_id);
+                let resp = self.client.delete(&url).send().await?;
+
+                if !resp.status().is_success() {
+                    eprintln!("  [Warn] Cancel order {order_id} status: {}", resp.status());
+                }
+            }
+            BotAction::PlaceOrder {
+                role,
+                side,
+                price,
+                quantity,
+            } => {
+                let user = match role {
+                    AccountRole::Maker => &self.cfg.maker_user,
+                    AccountRole::Taker => &self.cfg.taker_user,
+                };
+                let payload = PlaceOrderRequest {
+                    user,
+                    price,
+                    side,
+                    quantity,
+                    market: &self.cfg.market,
+                };
+                let url = format!("{}/orders", self.cfg.api_base_url);
+                let resp = self.client.post(&url).json(&payload).send().await?;
+
+                if !resp.status().is_success() {
+                    let status = resp.status();
+                    let body = resp.text().await.unwrap_or_default();
+                    eprintln!(
+                        "  [Warn] Place {role:?} {side:?} @ {price} failed ({status}): {body}"
+                    );
+                }
+            }
+        }
+        Ok(())
     }
     async fn run(&mut self) -> Box<dyn Error> {
         todo!()
