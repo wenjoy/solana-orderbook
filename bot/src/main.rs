@@ -1,6 +1,7 @@
 use std::{error::Error, time::Duration};
 
 use reqwest::Client;
+use serde::Deserialize;
 
 #[derive(Debug, PartialEq, Eq)]
 enum Side {
@@ -105,7 +106,10 @@ fn plan_tick(
 
     (next_mid, actions)
 }
-
+#[derive(Debug, Deserialize)]
+struct OpenOrderResponse {
+    id: String,
+}
 struct MarketMakerRunner {
     client: Client,
     cfg: BotConfig,
@@ -125,7 +129,12 @@ impl MarketMakerRunner {
         }
     }
     async fn fetch_maker_open_orders(&self) -> Result<Vec<String>, Box<dyn Error>> {
-        todo!()
+        let url = format!(
+            "{}/orders?user={}",
+            self.cfg.api_base_url, self.cfg.maker_user
+        );
+        let orders: Vec<OpenOrderResponse> = self.client.get(&url).send().await?.json().await?;
+        Ok(orders.into_iter().map(|o| o.id).collect())
     }
     async fn execute_action(&self, action: BotAction) -> Result<(), Box<dyn Error>> {
         todo!()
