@@ -37,9 +37,6 @@ struct BotConfig {
     pub taker_interval_ticks: u64,
     pub loop_interval_secs: u64,
 }
-fn main() {
-    println!("Hello, world!");
-}
 
 fn plan_tick(
     current_mid: u64,
@@ -238,6 +235,29 @@ impl MarketMakerRunner {
             sleep(Duration::from_secs(self.cfg.loop_interval_secs));
         }
     }
+}
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn Error>> {
+    let cfg = BotConfig {
+        api_base_url: std::env::var("API_BASE_URL")
+            .unwrap_or_else(|_| "http://127.0.0.1:8080".to_string()),
+        market: std::env::var("MARKET").unwrap_or_else(|_| "SOL_USDC".to_string()),
+        // 替换为已完成 InitializeVault 并充值 Base + Quote 测试币的两个钱包公钥
+        maker_user: std::env::var("MAKER_PUBKEY")
+            .unwrap_or_else(|_| "MakerWalletPubkey111111111111111111111111111".to_string()),
+        taker_user: std::env::var("TAKER_PUBKEY")
+            .unwrap_or_else(|_| "TakerWalletPubkey222222222222222222222222222".to_string()),
+        initial_mid_price: 150_000_000, // $150.00 (6 decimals)
+        tick_size: 100_000,             // $0.10   (6 decimals)
+        base_qty: 500_000_000,          // 0.5 SOL (9 decimals)
+        depth_levels: 3,                // 买卖各挂 3 档
+        taker_interval_ticks: 2,        // 每 2 个周期（4秒）主动吃单一次
+        loop_interval_secs: 2,          // 每 2 秒刷新一次报价
+    };
+
+    let mut runner = MarketMakerRunner::new(cfg);
+    runner.run().await
 }
 
 #[cfg(test)]
