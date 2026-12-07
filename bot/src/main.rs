@@ -1,3 +1,7 @@
+use std::error::Error;
+
+use reqwest::{Client, Error};
+
 #[derive(Debug, PartialEq, Eq)]
 enum Side {
     Bid,
@@ -100,6 +104,26 @@ fn plan_tick(
     }
 
     (next_mid, actions)
+}
+
+struct MarketMakerRunner {
+    client: Client,
+    cfg: BotConfig,
+    current_mid_price: u64,
+}
+impl MarketMakerRunner {
+    fn new(cfg: BotConfig) -> Self {
+        todo!()
+    }
+    async fn fetch_maker_open_orders(&self) -> Result<Vec<String>, Box<dyn Error>> {
+        todo!()
+    }
+    async fn execute_action(&self, action: BotAction) -> Result<(), Box<dyn Error>> {
+        todo!()
+    }
+    async fn run(&mut self) -> Box<dyn Error> {
+        todo!()
+    }
 }
 
 #[cfg(test)]
