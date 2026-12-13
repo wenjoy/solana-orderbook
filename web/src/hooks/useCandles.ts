@@ -5,7 +5,6 @@ import type { MarketPair } from "../markets";
 import type { Candle, CandleInterval, Trade } from "../types";
 import { deriveMarket, programId } from "../lib/settlementIx";
 import { applyTradeToCandles, upsertCandle } from "../lib/candles";
-import { transformer } from "../lib/decimalTransformer";
 
 function safeMarketAddress(market: MarketPair | null): string | undefined {
   if (!market) return undefined;
@@ -48,7 +47,7 @@ export function useCandles(params: {
         interval,
       });
       const sorted = [...rows].sort((a, b) => a.time - b.time);
-      setCandles(transformer.candles(sorted));
+      setCandles(sorted);
     } catch (e) {
       setCandles([]);
       setError(e instanceof Error ? e.message : String(e));
