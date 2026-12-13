@@ -29,6 +29,7 @@ import { TradeSetupModal } from "./components/TradeSetupModal";
 import { useTradingAccount } from "./hooks/useTradingAccount";
 import { useMarketDecimals } from "./hooks/useMarketDecimals";
 import { useCandles } from "./hooks/useCandles";
+import { transformer } from "./lib/decimalTransformer";
 
 type Tab = "trade" | "debug";
 
@@ -164,10 +165,10 @@ export default function App() {
         api.settlements(30),
         api.listOrders()
       ]);
-      setBids(ob.bids);
-      setAsks(ob.asks);
-      setTrades(tr);
-      setSettlements(st);
+      setBids(transformer.bids(ob.bids));
+      setAsks(transformer.asks(ob.asks));
+      setTrades(transformer.trades(tr));
+      setSettlements(transformer.settlements(st));
       setOpenOrders(open);
       setApiOk(true);
     } catch {
@@ -196,15 +197,18 @@ export default function App() {
   const onWs = useCallback((ev: WsEvent) => {
     switch (ev.type) {
       case "OrderbookUpdate":
-        setBids(ev.data.bids);
-        setAsks(ev.data.asks);
+        setBids(transformer.bids(ev.data.bids));
+        setAsks(transformer.bids(ev.data.asks));
         break;
       case "Trade":
         setTrades((prev) => [...prev, ev.data].slice(-200));
-        candleFeed.onTrade(ev.data);
+        candleFeed.onTrade(transformer.trades([ev.data])[0]);
         break;
       case "CandleUpdate":
-        candleFeed.onCandleUpdate(ev.data);
+        candleFeed.onCandleUpdate({
+          ...ev.data,
+          candle: transformer.candles([ev.data.candle])[0]
+        });
         break;
       case "OrderPlaced":
         setOpenOrders((prev) => {
