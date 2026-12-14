@@ -258,7 +258,7 @@ export function CandlestickChart({
       : null;
 
   return (
-    <div className="panel flex flex-col overflow-hidden">
+    <div className="panel flex h-full flex-col overflow-hidden">
       {/* Header toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-surface-3 px-3 py-2">
         <div className="flex flex-wrap items-center gap-3">
@@ -354,7 +354,7 @@ export function CandlestickChart({
       </div>
 
       {/* Chart canvas */}
-      <div className="relative h-[360px] w-full bg-surface-1">
+      <div className="relative min-h-[360px] w-full flex-1 bg-surface-1">
         <div ref={containerRef} className="h-full w-full" />
         {!loading && bars.length === 0 && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-4 text-center">

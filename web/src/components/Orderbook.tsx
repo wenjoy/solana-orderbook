@@ -36,7 +36,7 @@ export function Orderbook({
       : bestBid?.toFixed(2) ?? bestAsk?.toFixed(2) ?? "—";
 
   return (
-    <div className="panel flex h-[320px] flex-col overflow-hidden">
+    <div className="panel flex h-full min-h-[320px] flex-col overflow-hidden">
       <div className="panel-title flex justify-between">
         <span>Order Book</span>
         <span className="font-mono normal-case text-gray-500">mid {mid}</span>

@@ -44,7 +44,7 @@ export function HoldingOverview({
 
   if (!wallet) {
     return (
-      <div className="panel">
+      <div className="panel h-full overflow-y-auto">
         <div className="panel-title">Holding overview</div>
         <div className="space-y-3 p-3 text-xs">
           <p className="text-gray-400">
@@ -70,7 +70,7 @@ export function HoldingOverview({
 
   if (!market) {
     return (
-      <div className="panel">
+      <div className="panel h-full overflow-y-auto">
         <div className="panel-title">Holding overview</div>
         <div className="p-3 text-xs text-gray-400">
           Select a trading pair to view balances and trading account.
@@ -157,7 +157,7 @@ export function HoldingOverview({
   };
 
   return (
-    <div className="panel">
+    <div className="panel h-full overflow-y-auto">
       <div className="panel-title flex items-center justify-between">
         <span>Holding overview</span>
         <button

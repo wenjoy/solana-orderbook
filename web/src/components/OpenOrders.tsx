@@ -19,9 +19,9 @@ export function OpenOrders({
   const mine = user ? orders.filter((o) => o.user === user && o.remaining > 0) : [];
 
   return (
-    <div className="panel flex h-fit flex-col overflow-hidden">
+    <div className="panel flex h-full min-h-[120px] flex-col overflow-hidden">
       <div className="panel-title">Open Orders · {user || "—"}</div>
-      <div className="flex-1 overflow-y-auto font-mono text-xs">
+      <div className="min-h-0 flex-1 overflow-y-auto font-mono text-xs">
         {!user ? (
           <p className="px-3 py-4 text-center text-gray-600">
             Connect wallet to view open orders

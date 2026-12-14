@@ -5,8 +5,6 @@ import { Orderbook } from "./components/Orderbook";
 import { OrderFormControlled } from "./components/OrderForm";
 import { Trades } from "./components/Trades";
 import { OpenOrders } from "./components/OpenOrders";
-import { Settlements } from "./components/Settlements";
-import { DepthChart } from "./components/DepthChart";
 import { CandlestickChart } from "./components/CandlestickChart";
 import { HoldingOverview } from "./components/HoldingOverview";
 import { useWebSocket } from "./hooks/useWebSocket";
@@ -161,7 +159,7 @@ export default function App() {
       const [ob, tr, st, open] = await Promise.all([
         api.orderbook(),
         api.trades(),
-        api.settlements(30),
+        api.settlements(50),
         api.listOrders()
       ]);
       setBids(ob.bids);
@@ -236,7 +234,7 @@ export default function App() {
           }
           return prev;
         });
-        void api.settlements(30).then(setSettlements).catch(() => { });
+        void api.settlements(50).then(setSettlements).catch(() => { });
         refresh();
         break;
     }
@@ -373,8 +371,62 @@ export default function App() {
             market={market}
           />
         ) : (
-          <div className="grid gap-4 lg:grid-cols-12">
-            <div className="space-y-4 lg:col-span-3">
+          <div className="grid items-stretch gap-4 lg:grid-cols-12 lg:grid-rows-[520px_460px]">
+            <div className="h-full lg:col-span-6">
+              <CandlestickChart
+                market={market}
+                candles={candleFeed.candles}
+                interval={candleInterval}
+                onIntervalChange={setCandleInterval}
+                baseDecimals={baseDecimals}
+                quoteDecimals={quoteDecimals}
+                loading={candleFeed.loading}
+                error={candleFeed.error}
+                onRefresh={() => void candleFeed.refresh()}
+              />
+            </div>
+            <div className="h-full lg:col-span-3">
+              <Orderbook
+                bids={bids}
+                asks={asks}
+                baseDecimals={baseDecimals}
+                quoteDecimals={quoteDecimals}
+                onPriceClick={(p, s) => {
+                  setPrice(String(p));
+                  setSide(s);
+                }}
+              />
+            </div>
+            <div className="flex h-full flex-col gap-4 lg:col-span-3">
+              <div className="shrink-0">
+                <OrderFormControlled
+                  user={wallet.pubkey}
+                  price={price}
+                  setPrice={setPrice}
+                  side={side}
+                  setSide={setSide}
+                  busy={busy}
+                  onSubmit={placeOrder}
+                  baseDecimals={baseDecimals}
+                  quoteDecimals={quoteDecimals}
+                  maxBaseRaw={maxBaseRaw}
+                  maxQuoteRaw={maxQuoteRaw}
+                  walletConnected={wallet.connected}
+                  accountState={account.state}
+                  onRequireSetup={openSetupModal}
+                />
+              </div>
+              <div className="min-h-0 flex-1">
+                <OpenOrders
+                  orders={openOrders}
+                  user={wallet.pubkey}
+                  baseDecimals={baseDecimals}
+                  quoteDecimals={quoteDecimals}
+                  onCancel={cancelOrder}
+                />
+              </div>
+            </div>
+            <div className="h-full lg:col-span-3">
               <HoldingOverview
                 balances={balances}
                 market={market}
@@ -391,80 +443,14 @@ export default function App() {
                 onConnect={() => void wallet.connect()}
                 onOpenSetup={openSetupModal}
               />
-              <OrderFormControlled
-                user={wallet.pubkey}
-                price={price}
-                setPrice={setPrice}
-                side={side}
-                setSide={setSide}
-                busy={busy}
-                onSubmit={placeOrder}
-                baseDecimals={baseDecimals}
-                quoteDecimals={quoteDecimals}
-                maxBaseRaw={maxBaseRaw}
-                maxQuoteRaw={maxQuoteRaw}
-                walletConnected={wallet.connected}
-                accountState={account.state}
-                onRequireSetup={openSetupModal}
-              />
-              <OpenOrders
-                orders={openOrders}
-                user={wallet.pubkey}
-                baseDecimals={baseDecimals}
-                quoteDecimals={quoteDecimals}
-                onCancel={cancelOrder}
-              />
             </div>
-            <div className="space-y-4 lg:col-span-9">
-              <div className="grid items-start gap-4 lg:grid-cols-9">
-                <div className="lg:col-span-6">
-                  <CandlestickChart
-                    market={market}
-                    candles={candleFeed.candles}
-                    interval={candleInterval}
-                    onIntervalChange={setCandleInterval}
-                    baseDecimals={baseDecimals}
-                    quoteDecimals={quoteDecimals}
-                    loading={candleFeed.loading}
-                    error={candleFeed.error}
-                    onRefresh={() => void candleFeed.refresh()}
-                  />
-                </div>
-                <div className="space-y-4 lg:col-span-3">
-                  <Orderbook
-                    bids={bids}
-                    asks={asks}
-                    baseDecimals={baseDecimals}
-                    quoteDecimals={quoteDecimals}
-                    onPriceClick={(p, s) => {
-                      setPrice(String(p));
-                      setSide(s);
-                    }}
-                  />
-                  <DepthChart
-                    bids={bids}
-                    asks={asks}
-                    baseDecimals={baseDecimals}
-                    quoteDecimals={quoteDecimals}
-                  />
-                </div>
-              </div>
-              <div className="grid items-start gap-4 lg:grid-cols-9">
-                <div className="lg:col-span-5">
-                  <Trades
-                    trades={trades}
-                    baseDecimals={baseDecimals}
-                    quoteDecimals={quoteDecimals}
-                  />
-                </div>
-                <div className="lg:col-span-4">
-                  <Settlements
-                    jobs={settlements}
-                    baseDecimals={baseDecimals}
-                    quoteDecimals={quoteDecimals}
-                  />
-                </div>
-              </div>
+            <div className="h-full lg:col-span-9">
+              <Trades
+                trades={trades}
+                settlements={settlements}
+                baseDecimals={baseDecimals}
+                quoteDecimals={quoteDecimals}
+              />
             </div>
           </div>
         )}
