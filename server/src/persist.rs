@@ -67,6 +67,7 @@ pub async fn migrate(pool: &PgPool) -> Result<(), sqlx::Error> {
             )"#,
         r#"create table if not exists recent_trades (
             seq bigserial primary key ,
+            id text,
             taker_order_id text not null,
             maker_order_id text not null,
             price bigint not null,
@@ -81,6 +82,13 @@ pub async fn migrate(pool: &PgPool) -> Result<(), sqlx::Error> {
             id bigserial primary key ,
             payload jsonb not null
             ) "#,
+        r#"alter table recent_trades add column if not exists id text"#,
+        r#"update recent_trades
+            set id = settlements.payload->'trade'->>'id'
+            from settlements
+            where recent_trades.id is null
+            and recent_trades.taker_order_id = settlements.payload->'trade'->>'taker_order_id'
+            and recent_trades.maker_order_id = settlements.payload->'trade'->>'maker_order_id'"#,
     ] {
         sqlx::query(stmt).execute(pool).await?;
     }
@@ -166,7 +174,7 @@ pub async fn load() -> Snapshot {
 
     let trade_rows = sqlx::query(
         r#"
-        select taker_order_id, maker_order_id, price, quantity, taker_side, taker_user, maker_user,market,timestamp 
+        select id, taker_order_id, maker_order_id, price, quantity, taker_side, taker_user, maker_user,market,timestamp
         from recent_trades
         order by seq ASC
         limit 500
@@ -187,7 +195,10 @@ pub async fn load() -> Snapshot {
         };
 
         recent_trades.push(Trade {
-            id: Uuid::new_v4(),
+            id: r
+                .get::<Option<String>, _>("id")
+                .and_then(|id| Uuid::parse_str(&id).ok())
+                .unwrap_or_else(Uuid::new_v4),
             taker_user: r.get("taker_user"),
             maker_user: r.get("maker_user"),
             market: r.get("market"),
@@ -274,7 +285,7 @@ async fn save_snapshot(pool: &PgPool, snapshot: &Snapshot) -> Result<(), sqlx::E
         sqlx::query(
             r#"
             insert into recent_trades (
-                taker_order_id, maker_order_id, price, quantity, taker_side, taker_user, maker_user, market, timestamp
+                id, taker_order_id, maker_order_id, price, quantity, taker_side, taker_user, maker_user, market, timestamp
                 ) values (
                 $1,
                 $2,
@@ -284,10 +295,12 @@ async fn save_snapshot(pool: &PgPool, snapshot: &Snapshot) -> Result<(), sqlx::E
                 $6,
                 $7,
                 $8,
-                $9
+                $9,
+                $10
                 )
             "#,
         )
+            .bind(t.id.to_string())
             .bind(t.taker_order_id.to_string())
             .bind(t.maker_order_id.to_string())
             .bind(t.price as i64)

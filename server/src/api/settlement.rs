@@ -184,7 +184,7 @@ impl SettlementService {
     pub async fn list(&self, limit: usize) -> Vec<SettlementJob> {
         let map = self.jobs.read().await;
         let mut jobs: Vec<_> = map.values().cloned().collect();
-        jobs.sort_by_key(|a| a.id);
+        jobs.sort_by(|a, b| b.id.cmp(&a.id));
         jobs.truncate(limit);
         jobs
     }
@@ -219,17 +219,23 @@ impl SettlementService {
     }
 
     pub async fn load_snapshot(&self, jobs: Vec<SettlementJob>) {
-        //TODO: handle next id
+        let next_id = jobs
+            .iter()
+            .map(|job| job.id)
+            .max()
+            .unwrap_or(0)
+            .saturating_add(1);
         let mut map = self.jobs.write().await;
         map.clear();
-        for j in jobs {
-            map.insert(j.id, j);
+        for job in jobs {
+            map.insert(job.id, job);
         }
+        self.next_id
+            .store(next_id, std::sync::atomic::Ordering::SeqCst);
     }
 
     pub async fn snapshot_state(&self) -> (u64, Vec<SettlementJob>) {
-        //TODO:replace with real next
-        let next = 1;
+        let next = self.next_id.load(std::sync::atomic::Ordering::SeqCst);
         let map = self.jobs.read().await;
         let jobs = map.values().cloned().collect();
         (next, jobs)
