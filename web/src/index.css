@@ -9,7 +9,10 @@
 body {
   margin: 0;
   min-height: 100vh;
-  background: #0d1117;
+  background:
+    radial-gradient(circle at 50% -20%, rgb(88 166 255 / 0.04), transparent 38rem),
+    #0b0e11;
+  background-attachment: fixed;
 }
 
 /* thin scrollbar */
@@ -24,28 +27,77 @@ body {
 
 @layer components {
   .panel {
-    @apply rounded-lg border border-surface-3 bg-surface-1;
+    @apply rounded-xl border border-surface-3;
+    background: linear-gradient(180deg, #1e2329 0%, #181d23 100%);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.055),
+      inset 0 -1px 0 rgb(0 0 0 / 0.38),
+      0 1px 0 #05070a,
+      0 8px 20px rgb(0 0 0 / 0.22);
   }
   .panel-title {
-    @apply border-b border-surface-3 px-3 py-2 text-xs font-semibold uppercase tracking-wider text-gray-400;
+    @apply border-b border-surface-3 px-3 py-2 text-xs font-semibold uppercase tracking-wider text-gray-300;
+    background: linear-gradient(180deg, #2b3139 0%, #20262e 100%);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.05),
+      inset 0 -1px 0 rgb(0 0 0 / 0.4);
+  }
+  .panel > .panel-title:first-child {
+    border-radius: 0.75rem 0.75rem 0 0;
+  }
+  .panel-toolbar {
+    background: linear-gradient(180deg, #272e37 0%, #1d232b 100%);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.045),
+      inset 0 -1px 0 rgb(0 0 0 / 0.38);
   }
   .btn {
     @apply rounded-md px-3 py-1.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-40;
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.13),
+      inset 0 -1px 0 rgb(0 0 0 / 0.24),
+      0 2px 4px rgb(0 0 0 / 0.2);
+  }
+  .btn:hover:not(:disabled) {
+    filter: brightness(1.07);
+  }
+  .btn:active:not(:disabled) {
+    transform: translateY(1px);
+    box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.28);
   }
   .btn-bid {
-    @apply btn bg-bid text-black hover:brightness-110;
+    @apply btn text-black;
+    border: 1px solid #2bd495;
+    background: linear-gradient(180deg, #20c98b 0%, #0eaa70 100%);
   }
   .btn-ask {
-    @apply btn bg-ask text-white hover:brightness-110;
+    @apply btn text-white;
+    border: 1px solid #fa6578;
+    background: linear-gradient(180deg, #f65b6e 0%, #df3f53 100%);
   }
   .btn-primary {
-    @apply btn bg-accent text-black hover:brightness-110;
+    @apply btn text-black;
+    border: 1px solid #79baff;
+    background: linear-gradient(180deg, #70b4ff 0%, #4f93eb 100%);
   }
   .btn-ghost {
-    @apply btn border border-surface-3 bg-surface-2 text-gray-200 hover:bg-surface-3;
+    @apply btn border border-surface-3 text-gray-200;
+    background: linear-gradient(180deg, #2b3139 0%, #20262d 100%);
+  }
+  .btn-ghost:hover:not(:disabled) {
+    background: linear-gradient(180deg, #343c46 0%, #272e36 100%);
   }
   .input {
-    @apply w-full rounded-md border border-surface-3 bg-surface px-3 py-2 font-mono text-sm text-gray-100 outline-none focus:border-accent;
+    @apply w-full rounded-md border border-surface-3 px-3 py-2 font-mono text-sm text-gray-100 outline-none focus:border-accent;
+    background: linear-gradient(180deg, #11161c 0%, #151a20 100%);
+    box-shadow:
+      inset 0 2px 4px rgb(0 0 0 / 0.3),
+      0 1px 0 rgb(255 255 255 / 0.025);
+  }
+  .input:focus {
+    box-shadow:
+      inset 0 2px 4px rgb(0 0 0 / 0.26),
+      0 0 0 2px rgb(88 166 255 / 0.12);
   }
   .label {
     @apply mb-1 block text-xs text-gray-400;

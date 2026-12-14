@@ -260,7 +260,7 @@ export function CandlestickChart({
   return (
     <div className="panel flex h-full flex-col overflow-hidden">
       {/* Header toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-surface-3 px-3 py-2">
+      <div className="panel-toolbar flex flex-wrap items-center justify-between gap-2 border-b border-surface-3 px-3 py-2">
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-2">
             <span className="text-xs font-semibold uppercase tracking-wider text-gray-300">

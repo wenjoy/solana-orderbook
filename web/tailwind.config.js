@@ -5,13 +5,13 @@ export default {
     extend: {
       colors: {
         surface: {
-          DEFAULT: "#0d1117",
-          1: "#161b22",
-          2: "#21262d",
-          3: "#30363d",
+          DEFAULT: "#0b0e11",
+          1: "#1e2329",
+          2: "#2b3139",
+          3: "#3a414b",
         },
-        bid: { DEFAULT: "#3fb950", dim: "rgba(63,185,80,0.15)" },
-        ask: { DEFAULT: "#f85149", dim: "rgba(248,81,73,0.15)" },
+        bid: { DEFAULT: "#0ecb81", dim: "rgba(14,203,129,0.12)" },
+        ask: { DEFAULT: "#f6465d", dim: "rgba(246,70,93,0.12)" },
         accent: "#58a6ff",
       },
       fontFamily: {
