@@ -12,7 +12,7 @@ export function Trades({ trades, baseDecimals, quoteDecimals }: Props) {
   const list = [...trades].reverse().slice(0, 40);
 
   return (
-    <div className="panel flex h-full flex-col overflow-hidden">
+    <div className="panel flex h-[320px] flex-col overflow-hidden">
       <div className="panel-title">Recent Trades</div>
       <div className="grid grid-cols-5 gap-1 border-b border-surface-3 px-3 py-1 text-[10px] uppercase text-gray-500">
         <span>Time</span>
@@ -21,7 +21,7 @@ export function Trades({ trades, baseDecimals, quoteDecimals }: Props) {
         <span className="text-right">Side</span>
         <span className="text-right">Taker</span>
       </div>
-      <div className="flex-1 overflow-y-auto font-mono text-xs">
+      <div className="min-h-0 flex-1 overflow-y-auto font-mono text-xs">
         {list.length === 0 && (
           <p className="px-3 py-4 text-center text-gray-600">No trades yet</p>
         )}

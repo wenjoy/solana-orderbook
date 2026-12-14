@@ -9,6 +9,8 @@ interface Props {
   onPriceClick?: (price: number, side: "Bid" | "Ask") => void;
 }
 
+const VISIBLE_LEVELS = 5;
+
 export function Orderbook({
   bids,
   asks,
@@ -24,7 +26,8 @@ export function Orderbook({
   );
 
   // asks: low→high in data; display high→low (top of book near mid)
-  const asksDesc = [...asks].reverse();
+  const asksDesc = asks.slice(0, VISIBLE_LEVELS).reverse();
+  const visibleBids = bids.slice(0, VISIBLE_LEVELS);
   const bestBid = bids[0] ? Number(formatPrice(bids[0].price, baseDecimals, quoteDecimals)) : null;
   const bestAsk = asks[0] ? Number(formatPrice(asks[0].price, baseDecimals, quoteDecimals)) : null;
   const mid =
@@ -33,7 +36,7 @@ export function Orderbook({
       : bestBid?.toFixed(2) ?? bestAsk?.toFixed(2) ?? "—";
 
   return (
-    <div className="panel flex h-fit flex-col overflow-hidden">
+    <div className="panel flex h-[320px] flex-col overflow-hidden">
       <div className="panel-title flex justify-between">
         <span>Order Book</span>
         <span className="font-mono normal-case text-gray-500">mid {mid}</span>
@@ -45,9 +48,9 @@ export function Orderbook({
         <span className="text-right">Orders</span>
       </div>
 
-      <div className="flex-1 overflow-y-auto font-mono text-xs">
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto font-mono text-xs">
         {/* Asks (red) — higher prices on top */}
-        <div className="min-h-[40%]">
+        <div className="flex min-h-[100px] flex-1 flex-col justify-end">
           {asksDesc.length === 0 && (
             <p className="px-3 py-2 text-gray-600">No asks</p>
           )}
@@ -69,11 +72,11 @@ export function Orderbook({
         </div>
 
         {/* Bids (green) */}
-        <div className="min-h-[40%]">
-          {bids.length === 0 && (
+        <div className="min-h-[100px] flex-1">
+          {visibleBids.length === 0 && (
             <p className="px-3 py-2 text-gray-600">No bids</p>
           )}
-          {bids.map((l) => (
+          {visibleBids.map((l) => (
             <Row
               key={`b-${l.price}`}
               level={l}

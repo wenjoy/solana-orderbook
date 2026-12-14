@@ -18,9 +18,9 @@ const statusColor: Record<SettlementStatus, string> = {
 
 export function Settlements({ jobs, baseDecimals, quoteDecimals }: Props) {
   return (
-    <div className="panel flex h-full flex-col overflow-hidden">
+    <div className="panel flex h-[320px] flex-col overflow-hidden">
       <div className="panel-title">Settlements</div>
-      <div className="flex-1 overflow-y-auto font-mono text-xs">
+      <div className="min-h-0 flex-1 overflow-y-auto font-mono text-xs">
         {jobs.length === 0 && (
           <p className="px-3 py-4 text-center text-gray-600">
             No settlements yet — match an order to create one

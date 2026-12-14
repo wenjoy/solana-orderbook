@@ -416,19 +416,21 @@ export default function App() {
               />
             </div>
             <div className="space-y-4 lg:col-span-9">
-              <CandlestickChart
-                market={market}
-                candles={candleFeed.candles}
-                interval={candleInterval}
-                onIntervalChange={setCandleInterval}
-                baseDecimals={baseDecimals}
-                quoteDecimals={quoteDecimals}
-                loading={candleFeed.loading}
-                error={candleFeed.error}
-                onRefresh={() => void candleFeed.refresh()}
-              />
-              <div className="grid gap-4 lg:grid-cols-9">
-                <div className="space-y-4 lg:col-span-5">
+              <div className="grid items-start gap-4 lg:grid-cols-9">
+                <div className="lg:col-span-6">
+                  <CandlestickChart
+                    market={market}
+                    candles={candleFeed.candles}
+                    interval={candleInterval}
+                    onIntervalChange={setCandleInterval}
+                    baseDecimals={baseDecimals}
+                    quoteDecimals={quoteDecimals}
+                    loading={candleFeed.loading}
+                    error={candleFeed.error}
+                    onRefresh={() => void candleFeed.refresh()}
+                  />
+                </div>
+                <div className="space-y-4 lg:col-span-3">
                   <Orderbook
                     bids={bids}
                     asks={asks}
@@ -446,12 +448,16 @@ export default function App() {
                     quoteDecimals={quoteDecimals}
                   />
                 </div>
-                <div className="space-y-4 lg:col-span-4">
+              </div>
+              <div className="grid items-start gap-4 lg:grid-cols-9">
+                <div className="lg:col-span-5">
                   <Trades
                     trades={trades}
                     baseDecimals={baseDecimals}
                     quoteDecimals={quoteDecimals}
                   />
+                </div>
+                <div className="lg:col-span-4">
                   <Settlements
                     jobs={settlements}
                     baseDecimals={baseDecimals}
