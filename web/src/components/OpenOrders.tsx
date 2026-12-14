@@ -20,7 +20,7 @@ export function OpenOrders({
 
   return (
     <div className="panel flex h-full min-h-[120px] flex-col overflow-hidden">
-      <div className="panel-title">Open Orders · {user || "—"}</div>
+      <div className="panel-title">Open Orders</div>
       <div className="min-h-0 flex-1 overflow-y-auto font-mono text-xs">
         {!user ? (
           <p className="px-3 py-4 text-center text-gray-600">

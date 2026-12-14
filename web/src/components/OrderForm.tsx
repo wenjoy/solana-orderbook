@@ -119,14 +119,14 @@ export function OrderFormControlled({
   const balanceError =
     canTrade && withinSafe && priceRaw != null && qtyRaw != null
       ? checkBalance(
-          side,
-          priceRaw,
-          qtyRaw,
-          maxBaseRaw,
-          maxQuoteRaw,
-          baseDecimals,
-          quoteDecimals
-        )
+        side,
+        priceRaw,
+        qtyRaw,
+        maxBaseRaw,
+        maxQuoteRaw,
+        baseDecimals,
+        quoteDecimals
+      )
       : null;
 
   const submit = async () => {
@@ -286,11 +286,6 @@ export function OrderFormControlled({
                 : "Click above to complete trading account initialization."}
           </p>
         )}
-
-        <p className="text-[10px] text-gray-500">
-          Click orderbook rows to fill price · user{" "}
-          <span className="font-mono text-gray-400">{user || "—"}</span>
-        </p>
       </div>
     </div>
   );
