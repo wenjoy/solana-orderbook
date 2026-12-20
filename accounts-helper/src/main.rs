@@ -35,20 +35,22 @@ fn create_funded_ata(
     mint: &Pubkey,
     wallet: &Pubkey,
     payer: &solana_keypair::Keypair,
-) {
+) -> Pubkey {
     let token_program_id = &spl_token::id();
-    let amount = 10000;
+    let amount = 10000_000000;
     let payer_pub = &payer.pubkey();
-    let ata_pubkey = &get_associated_token_address(wallet, mint);
+    let ata_pubkey = get_associated_token_address(wallet, mint);
     let ata_ix =
         create_associated_token_account_idempotent(payer_pub, wallet, mint, token_program_id);
-    let mint_to_ix = mint_to(token_program_id, mint, ata_pubkey, payer_pub, &[], amount).unwrap();
+    let mint_to_ix = mint_to(token_program_id, mint, &ata_pubkey, payer_pub, &[], amount).unwrap();
 
     let blockhash = rpc.get_latest_blockhash().unwrap();
 
     let mut tx = Transaction::new_with_payer(&[ata_ix, mint_to_ix], Some(payer_pub));
     tx.sign(&[payer], blockhash);
     rpc.send_and_confirm_transaction(&tx).unwrap();
+
+    ata_pubkey
 }
 
 fn init_and_fund_vault(
@@ -57,6 +59,9 @@ fn init_and_fund_vault(
     wallet: &Keypair,
     market: &Pubkey,
     vault: &Pubkey,
+    user_token: &Pubkey,
+    vault_token: &Pubkey,
+    is_base: bool,
 ) {
     let system_program_id = solana_system_interface::program::ID;
 
@@ -71,7 +76,13 @@ fn init_and_fund_vault(
         data: vec![1],
         accounts,
     };
-    let data = vec![2, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+
+    let token_program = spl_token::ID;
+    let mut data = Vec::with_capacity(10);
+    data.push(2);
+    data.extend_from_slice(&10000_000000u64.to_le_bytes());
+    data.push(is_base as u8);
+
     let deposit_ix = Instruction {
         program_id: PROGRAM_ID,
         data,
@@ -79,7 +90,9 @@ fn init_and_fund_vault(
             AccountMeta::new(wallet.pubkey(), true),
             AccountMeta::new(*market, false),
             AccountMeta::new(*vault, false),
-            AccountMeta::new(system_program_id, false),
+            AccountMeta::new(*user_token, false),
+            AccountMeta::new(*vault_token, false),
+            AccountMeta::new(token_program, false),
         ],
     };
     let recent_blockhash = rpc.get_latest_blockhash().unwrap();
@@ -90,6 +103,15 @@ fn init_and_fund_vault(
         recent_blockhash,
     );
     rpc.send_and_confirm_transaction(&tx).unwrap();
+}
+fn create_vault_ata(rpc: &RpcClient, payer: &Keypair, mint: &Pubkey, vault: &Pubkey) -> Pubkey {
+    let ata = get_associated_token_address(vault, mint);
+    let ix =
+        create_associated_token_account_idempotent(&payer.pubkey(), vault, mint, &spl_token::id());
+    let blockhash = rpc.get_latest_blockhash().unwrap();
+    let tx = Transaction::new_signed_with_payer(&[ix], Some(&payer.pubkey()), &[payer], blockhash);
+    rpc.send_and_confirm_transaction(&tx).unwrap();
+    ata
 }
 
 fn main() {
@@ -136,18 +158,38 @@ fn main() {
 
     const WALLET_FUND_LAMPORTS: u64 = 50_000_000; // 0.05 SOL, covers the 1,066,800 transfer + rent
 
-    create_funded_ata(&rpc, &base_mint_pub, &wallet1.pubkey(), &payer);
+    let wallet1_ata = create_funded_ata(&rpc, &base_mint_pub, &wallet1.pubkey(), &payer);
+    let vault1_ata = create_vault_ata(&rpc, &payer, &base_mint_pub, &vault1_pub);
     fund_wallet(&rpc, &payer, &wallet1.pubkey(), WALLET_FUND_LAMPORTS);
-    init_and_fund_vault(&rpc, &payer, &wallet1, &market_pub, &vault1_pub);
+    init_and_fund_vault(
+        &rpc,
+        &payer,
+        &wallet1,
+        &market_pub,
+        &vault1_pub,
+        &wallet1_ata,
+        &vault1_ata,
+        true,
+    );
     println!(
         "create and fund vault {} for {}",
         vault1_pub,
         wallet1.pubkey()
     );
 
-    create_funded_ata(&rpc, &quote_mint_pub, &wallet2.pubkey(), &payer);
+    let wallet2_ata = create_funded_ata(&rpc, &quote_mint_pub, &wallet2.pubkey(), &payer);
+    let vault2_ata = create_vault_ata(&rpc, &payer, &quote_mint_pub, &vault2_pub);
     fund_wallet(&rpc, &payer, &wallet2.pubkey(), WALLET_FUND_LAMPORTS);
-    init_and_fund_vault(&rpc, &payer, &wallet2, &market_pub, &vault2_pub);
+    init_and_fund_vault(
+        &rpc,
+        &payer,
+        &wallet2,
+        &market_pub,
+        &vault2_pub,
+        &wallet2_ata,
+        &vault2_ata,
+        false,
+    );
     println!(
         "create and fund vault {} for {}",
         vault2_pub,
