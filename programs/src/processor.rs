@@ -200,6 +200,7 @@ fn process_deposit(
     if !owner.is_signer {
         return Err(SettlementError::Unauthorized.into());
     }
+    //TODO: validate vault address
     let mut market = Market::try_from_slice(&market_info.data.borrow())?;
     let mut vault = UserVault::try_from_slice(&vault_info.data.borrow())?;
 
