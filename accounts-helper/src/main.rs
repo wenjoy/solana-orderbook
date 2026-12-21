@@ -30,6 +30,8 @@ fn fund_wallet(rpc: &RpcClient, payer: &Keypair, wallet: &Pubkey, lamports: u64)
     rpc.send_and_confirm_transaction(&tx).unwrap();
 }
 
+const AMOUNT: u64 = 1_000_000_000_000_000;
+
 fn create_funded_ata(
     rpc: &RpcClient,
     mint: &Pubkey,
@@ -37,12 +39,11 @@ fn create_funded_ata(
     payer: &solana_keypair::Keypair,
 ) -> Pubkey {
     let token_program_id = &spl_token::id();
-    let amount = 10000_000000;
     let payer_pub = &payer.pubkey();
     let ata_pubkey = get_associated_token_address(wallet, mint);
     let ata_ix =
         create_associated_token_account_idempotent(payer_pub, wallet, mint, token_program_id);
-    let mint_to_ix = mint_to(token_program_id, mint, &ata_pubkey, payer_pub, &[], amount).unwrap();
+    let mint_to_ix = mint_to(token_program_id, mint, &ata_pubkey, payer_pub, &[], AMOUNT).unwrap();
 
     let blockhash = rpc.get_latest_blockhash().unwrap();
 
@@ -80,7 +81,7 @@ fn init_and_fund_vault(
     let token_program = spl_token::ID;
     let mut data = Vec::with_capacity(10);
     data.push(2);
-    data.extend_from_slice(&10000_000000u64.to_le_bytes());
+    data.extend_from_slice(&AMOUNT.to_le_bytes());
     data.push(is_base as u8);
 
     let deposit_ix = Instruction {
