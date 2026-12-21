@@ -46,7 +46,7 @@ export function OpenOrders({
               </span>{" "}
               <span className="text-gray-300">
                 {formatQty(o.remaining, baseDecimals)} @{" "}
-                {formatPrice(o.price, baseDecimals, quoteDecimals)}
+                {formatPrice(o.price, baseDecimals ?? 0)}
               </span>
               <span className="ml-2 text-gray-600">#{o.id}</span>
             </div>

@@ -77,22 +77,19 @@ export function CandlestickChart({
 
   const [hovered, setHovered] = useState<DisplayBar | null>(null);
 
-  const precision = useMemo(() => {
-    if (baseDecimals == null || quoteDecimals == null) return 2;
-    const diff = quoteDecimals - baseDecimals;
-    return Math.min(6, Math.max(2, diff));
-  }, [baseDecimals, quoteDecimals]);
+  // formatPrice uses integer division, so chart prices are displayed as integers too.
+  const precision = 0;
 
   const bars = useMemo<DisplayBar[]>(() => {
     return candles.map((c) => ({
       time: c.time,
-      open: rawPriceToHuman(c.open, baseDecimals, quoteDecimals),
-      high: rawPriceToHuman(c.high, baseDecimals, quoteDecimals),
-      low: rawPriceToHuman(c.low, baseDecimals, quoteDecimals),
-      close: rawPriceToHuman(c.close, baseDecimals, quoteDecimals),
+      open: rawPriceToHuman(c.open, baseDecimals),
+      high: rawPriceToHuman(c.high, baseDecimals),
+      low: rawPriceToHuman(c.low, baseDecimals),
+      close: rawPriceToHuman(c.close, baseDecimals),
       volume: rawQtyToHuman(c.volume, baseDecimals),
     }));
-  }, [candles, baseDecimals, quoteDecimals]);
+  }, [candles, baseDecimals]);
 
   // Create chart instance once
   useEffect(() => {

@@ -28,8 +28,8 @@ export function Orderbook({
   // asks: low→high in data; display high→low (top of book near mid)
   const asksDesc = asks.slice(0, VISIBLE_LEVELS).reverse();
   const visibleBids = bids.slice(0, VISIBLE_LEVELS);
-  const bestBid = bids[0] ? Number(formatPrice(bids[0].price, baseDecimals, quoteDecimals)) : null;
-  const bestAsk = asks[0] ? Number(formatPrice(asks[0].price, baseDecimals, quoteDecimals)) : null;
+  const bestBid = bids[0] ? Number(formatPrice(bids[0].price, baseDecimals ?? 0)) : null;
+  const bestAsk = asks[0] ? Number(formatPrice(asks[0].price, baseDecimals ?? 0)) : null;
   const mid =
     bestBid != null && bestAsk != null
       ? ((bestBid + bestAsk) / 2).toFixed(2)
@@ -62,7 +62,7 @@ export function Orderbook({
               maxQty={maxQty}
               baseDecimals={baseDecimals}
               quoteDecimals={quoteDecimals}
-              onClick={() => onPriceClick?.(Number(formatPrice(l.price, baseDecimals, quoteDecimals)), "Ask")}
+              onClick={() => onPriceClick?.(Number(formatPrice(l.price, baseDecimals ?? 0)), "Ask")}
             />
           ))}
         </div>
@@ -84,7 +84,7 @@ export function Orderbook({
               maxQty={maxQty}
               baseDecimals={baseDecimals}
               quoteDecimals={quoteDecimals}
-              onClick={() => onPriceClick?.(Number(formatPrice(l.price, baseDecimals, quoteDecimals)), "Bid")}
+              onClick={() => onPriceClick?.(Number(formatPrice(l.price, baseDecimals ?? 0)), "Bid")}
             />
           ))}
         </div>
@@ -123,10 +123,10 @@ function Row({
         style={{ width: `${pct}%` }}
       />
       <span className={`relative ${text}`}>
-        {formatPrice(level.price, baseDecimals, quoteDecimals)}
+        {formatPrice(level.price, baseDecimals ?? 0)}
       </span>
       <span className="relative text-right text-gray-300">
-        {formatQty(level.quantity, baseDecimals)}
+        {level.quantity}
       </span>
       <span className="relative text-right text-gray-500">{level.order_count}</span>
     </button>

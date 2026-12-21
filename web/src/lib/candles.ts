@@ -27,11 +27,10 @@ export function bucketTime(timestampSec: number, interval: CandleInterval): numb
 
 export function rawPriceToHuman(
   raw: number,
-  baseDecimals: number | null,
-  quoteDecimals: number | null
+  baseDecimals: number | null
 ): number {
-  if (baseDecimals == null || quoteDecimals == null) return raw;
-  return Number(formatPrice(raw, baseDecimals, quoteDecimals));
+  if (baseDecimals == null) return raw;
+  return Number(formatPrice(raw, baseDecimals));
 }
 
 export function rawQtyToHuman(raw: number, baseDecimals: number | null): number {

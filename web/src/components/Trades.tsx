@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { SettlementJob, SettlementStatus, Trade } from "../types";
-import { formatPrice, formatQty } from "../lib/amount";
+import { formatPrice } from "../lib/amount";
 import { formatClock, formatDateTime } from "../lib/time";
 
 interface Props {
@@ -69,10 +69,10 @@ export function Trades({
                   <span className="truncate">{formatClock(trade.timestamp)}</span>
                 </span>
                 <span className={`text-right ${buy ? "text-bid" : "text-ask"}`}>
-                  {formatPrice(trade.price, baseDecimals, quoteDecimals)}
+                  {formatPrice(trade.price, baseDecimals ?? 0)}
                 </span>
                 <span className="truncate text-right text-gray-300">
-                  {formatQty(trade.quantity, baseDecimals)}
+                  {trade.quantity}
                 </span>
                 <span className={`text-right ${buy ? "text-bid" : "text-ask"}`}>
                   {buy ? "buy" : "sell"}
