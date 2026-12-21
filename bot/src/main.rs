@@ -36,6 +36,7 @@ struct BotConfig {
     pub depth_levels: u64,
     pub taker_interval_ticks: u64,
     pub loop_interval_secs: u64,
+    pub decimal: u32,
 }
 
 fn plan_tick(
@@ -59,7 +60,6 @@ fn plan_tick(
         actions.push(BotAction::CancelOrder(order_id.clone()));
     }
 
-    let quantity = cfg.base_qty;
     // order action
     for level in 1..cfg.depth_levels {
         let spread_offset = cfg.tick_size.saturating_mul(level);
@@ -165,7 +165,7 @@ impl MarketMakerRunner {
                 };
                 let payload = PlaceOrderRequest {
                     user,
-                    price,
+                    price: price * 10u64.pow(self.cfg.decimal),
                     side,
                     quantity,
                     market: &self.cfg.market,
@@ -237,23 +237,31 @@ impl MarketMakerRunner {
     }
 }
 
+/// Reads a required env var; already-exported shell vars win over `.env.local`.
+fn env_req(key: &str) -> String {
+    std::env::var(key).unwrap_or_else(|_| panic!("missing required env var: {key}"))
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
+    // Load `.env.local` from the current working directory.
+    // dotenvy does not overwrite vars that are already set in the environment.
+    dotenvy::from_filename(".env.local").ok();
+
     let cfg = BotConfig {
         api_base_url: std::env::var("API_BASE_URL")
             .unwrap_or_else(|_| "http://127.0.0.1:8080".to_string()),
-        market: std::env::var("MARKET").unwrap_or_else(|_| "SOL_USDC".to_string()),
-        // 替换为已完成 InitializeVault 并充值 Base + Quote 测试币的两个钱包公钥
-        maker_user: std::env::var("MAKER_PUBKEY")
-            .unwrap_or_else(|_| "MakerWalletPubkey111111111111111111111111111".to_string()),
-        taker_user: std::env::var("TAKER_PUBKEY")
-            .unwrap_or_else(|_| "TakerWalletPubkey222222222222222222222222222".to_string()),
-        initial_mid_price: 150_000_000, // $150.00 (6 decimals)
-        tick_size: 100_000,             // $0.10   (6 decimals)
-        base_qty: 500_000_000,          // 0.5 SOL (9 decimals)
-        depth_levels: 3,                // 买卖各挂 3 档
-        taker_interval_ticks: 2,        // 每 2 个周期（4秒）主动吃单一次
-        loop_interval_secs: 2,          // 每 2 秒刷新一次报价
+        market: std::env::var("MARKET").unwrap_or_else(|_| "sol_usdc".to_string()),
+        // Pubkeys of the two wallets that already ran InitializeVault and hold Base + Quote test tokens
+        maker_user: env_req("MAKER_PUBKEY"),
+        taker_user: env_req("TAKER_PUBKEY"),
+        initial_mid_price: 150,
+        tick_size: 1,
+        base_qty: 100,
+        depth_levels: 5,
+        taker_interval_ticks: 2,
+        loop_interval_secs: 2,
+        decimal: 9,
     };
 
     let mut runner = MarketMakerRunner::new(cfg);
@@ -275,6 +283,7 @@ mod tests {
             depth_levels: 3,
             taker_interval_ticks: 2,
             loop_interval_secs: 2,
+            decimal: 9,
         }
     }
 
