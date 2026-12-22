@@ -237,9 +237,47 @@ impl MarketMakerRunner {
     }
 }
 
-/// Reads a required env var; already-exported shell vars win over `.env.local`.
-fn env_req(key: &str) -> String {
-    std::env::var(key).unwrap_or_else(|_| panic!("missing required env var: {key}"))
+struct StoredChainConfig {
+    market: String,
+    maker_user: String,
+    taker_user: String,
+}
+
+async fn load_chain_config(database_url: &str) -> Result<StoredChainConfig, Box<dyn Error>> {
+    let (client, connection) = tokio_postgres::connect(database_url, tokio_postgres::NoTls).await?;
+    tokio::spawn(async move {
+        if let Err(error) = connection.await {
+            eprintln!("database connection error: {error}");
+        }
+    });
+
+    let row = client
+        .query_opt(
+            "select m.market_pda, w.maker_pubkey, w.taker_pubkey
+             from markets m
+             left join bot_wallets w
+               on w.market_id = m.id and w.market_pda = m.market_pda
+             order by m.id desc
+             limit 1",
+            &[],
+        )
+        .await?
+        .ok_or("no market found in database; run programs/scripts/prepare.sh first")?;
+
+    let market: Option<String> = row.try_get("market_pda")?;
+    let maker_user: Option<String> = row.try_get("maker_pubkey")?;
+    let taker_user: Option<String> = row.try_get("taker_pubkey")?;
+    let market = market
+        .filter(|value| !value.is_empty())
+        .ok_or("latest market has no market_pda; rerun programs/scripts/prepare.sh")?;
+    let maker_user = maker_user.ok_or("maker wallet missing; run accounts-helper first")?;
+    let taker_user = taker_user.ok_or("taker wallet missing; run accounts-helper first")?;
+
+    Ok(StoredChainConfig {
+        market,
+        maker_user,
+        taker_user,
+    })
 }
 
 #[tokio::main]
@@ -248,13 +286,17 @@ async fn main() -> Result<(), Box<dyn Error>> {
     // dotenvy does not overwrite vars that are already set in the environment.
     dotenvy::from_filename(".env.local").ok();
 
+    let database_url = std::env::var("DATABASE_URL").unwrap_or_else(|_| {
+        "postgres://orderbook:123@127.0.0.1:6432/orderbook_markets".to_string()
+    });
+    let chain = load_chain_config(&database_url).await?;
+
     let cfg = BotConfig {
         api_base_url: std::env::var("API_BASE_URL")
             .unwrap_or_else(|_| "http://127.0.0.1:8080".to_string()),
-        market: std::env::var("MARKET").unwrap_or_else(|_| "sol_usdc".to_string()),
-        // Pubkeys of the two wallets that already ran InitializeVault and hold Base + Quote test tokens
-        maker_user: env_req("MAKER_PUBKEY"),
-        taker_user: env_req("TAKER_PUBKEY"),
+        market: chain.market,
+        maker_user: chain.maker_user,
+        taker_user: chain.taker_user,
         initial_mid_price: 150,
         tick_size: 1,
         base_qty: 100,

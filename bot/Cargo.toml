@@ -10,3 +10,4 @@ serde_json = "1.0"
 rand="0.9"
 tokio = { version = "1.45", features = ["full"] }
 dotenvy = "0.15"
+tokio-postgres = "0.7"
