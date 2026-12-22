@@ -246,48 +246,6 @@ export function ReadyPanel({ wallet, showToast, market }: Props) {
             </div>
           </div>
 
-          <div className="panel">
-            <div className="panel-title">Mints</div>
-            <div className="px-3 pb-3">
-              <Row label={`Base ${baseSymbol}`} ok={!!report.baseMint.isInitialized}>
-                {report.baseMint.address}
-                <br />
-                supply {fmt(report.baseMint.supply, report.baseMint.decimals, baseSymbol)}
-              </Row>
-              <Row label={`Quote ${quoteSymbol}`} ok={!!report.quoteMint.isInitialized}>
-                {report.quoteMint.address}
-                <br />
-                supply {fmt(report.quoteMint.supply, report.quoteMint.decimals, quoteSymbol)}
-              </Row>
-            </div>
-          </div>
-
-          <div className="panel">
-            <div className="panel-title">Token accounts</div>
-            <div className="px-3 pb-3">
-              <Row label="Wallet Base ATA" ok={report.walletBaseAta.exists}>
-                {report.walletBaseAta.address}
-                <br />
-                balance {fmt(report.walletBaseAta.amount, report.baseMint.decimals, baseSymbol)}
-              </Row>
-              <Row label="Wallet Quote ATA" ok={report.walletQuoteAta.exists}>
-                {report.walletQuoteAta.address}
-                <br />
-                balance {fmt(report.walletQuoteAta.amount, report.quoteMint.decimals, quoteSymbol)}
-              </Row>
-              <Row label="Vault Base ATA (owner=Market)" ok={report.vaultBaseAta.exists}>
-                {report.vaultBaseAta.address}
-                <br />
-                balance {fmt(report.vaultBaseAta.amount, report.baseMint.decimals, baseSymbol)}
-              </Row>
-              <Row label="Vault Quote ATA (owner=Market)" ok={report.vaultQuoteAta.exists}>
-                {report.vaultQuoteAta.address}
-                <br />
-                balance {fmt(report.vaultQuoteAta.amount, report.quoteMint.decimals, quoteSymbol)}
-              </Row>
-            </div>
-          </div>
-
           {/* TODO: keep this in case need to init at client side */}
           {/* <div className="panel"> */}
           {/*   <div className="panel-title">补齐操作</div> */}
