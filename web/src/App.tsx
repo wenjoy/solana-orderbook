@@ -27,6 +27,7 @@ import { TradeSetupModal } from "./components/TradeSetupModal";
 import { useTradingAccount } from "./hooks/useTradingAccount";
 import { useMarketDecimals } from "./hooks/useMarketDecimals";
 import { useCandles } from "./hooks/useCandles";
+import { WalletInspector } from "./components/WalletInspector";
 
 type Tab = "trade" | "debug";
 
@@ -365,11 +366,14 @@ export default function App() {
 
       <main className="mx-auto max-w-7xl p-4">
         {tab === "debug" ? (
-          <ReadyPanel
-            wallet={wallet.pubkey}
-            showToast={showToast}
-            market={market}
-          />
+          <div className="space-y-6">
+            <ReadyPanel
+              wallet={wallet.pubkey}
+              showToast={showToast}
+              market={market}
+            />
+            <WalletInspector market={market} />
+          </div>
         ) : (
           <div className="grid items-stretch gap-4 lg:grid-cols-12 lg:grid-rows-[520px_460px]">
             <div className="h-full lg:col-span-6">
