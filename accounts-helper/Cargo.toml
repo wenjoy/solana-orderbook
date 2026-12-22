@@ -12,3 +12,5 @@ solana-system-interface = "3.3.0"
 solana-transaction = {version = "6.0.0", features = ["wincode"]}
 spl-token = { version = "9.0", features = ["no-entrypoint"] }
 spl-associated-token-account = { version = "8.0", features = ["no-entrypoint"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+tokio-postgres = "0.7"

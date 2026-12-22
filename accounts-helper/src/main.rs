@@ -1,4 +1,4 @@
-use std::env::args;
+use std::{env, error::Error, str::FromStr};
 
 use solana_client::rpc_client::RpcClient;
 use solana_keypair::{Keypair, read_keypair_file, write_keypair_file};
@@ -9,7 +9,82 @@ use spl_associated_token_account::{
     get_associated_token_address, instruction::create_associated_token_account_idempotent,
 };
 use spl_token::instruction::mint_to;
-const PROGRAM_ID: Pubkey = Pubkey::from_str_const("7znWd5GLn6aeay12iovNZWtRC8yau6H5Ee87vDTe4zbz");
+use tokio_postgres::Client;
+
+const DEFAULT_DATABASE_URL: &str = "postgres://orderbook:123@127.0.0.1:6432/orderbook_markets";
+
+struct PreparedMarket {
+    id: i64,
+    program_id: Pubkey,
+    market: Pubkey,
+    base_mint: Pubkey,
+    quote_mint: Pubkey,
+}
+
+async fn connect_database(database_url: &str) -> Result<Client, Box<dyn Error>> {
+    let (client, connection) = tokio_postgres::connect(database_url, tokio_postgres::NoTls).await?;
+    tokio::spawn(async move {
+        if let Err(error) = connection.await {
+            eprintln!("database connection error: {error}");
+        }
+    });
+    Ok(client)
+}
+
+async fn load_prepared_market(client: &Client) -> Result<PreparedMarket, Box<dyn Error>> {
+    let row = client
+        .query_opt(
+            "select id, base_mint, quote_mint, program_id, market_pda
+             from markets order by id desc limit 1",
+            &[],
+        )
+        .await?
+        .ok_or("no market found in database; run programs/scripts/prepare.sh first")?;
+
+    let program_id: Option<String> = row.try_get("program_id")?;
+    let market_pda: Option<String> = row.try_get("market_pda")?;
+    let program_id = program_id
+        .filter(|value| !value.is_empty())
+        .ok_or("latest market has no program_id; rerun programs/scripts/prepare.sh")?;
+    let market_pda = market_pda
+        .filter(|value| !value.is_empty())
+        .ok_or("latest market has no market_pda; rerun programs/scripts/prepare.sh")?;
+    let base_mint: String = row.try_get("base_mint")?;
+    let quote_mint: String = row.try_get("quote_mint")?;
+
+    Ok(PreparedMarket {
+        id: row.try_get("id")?,
+        program_id: Pubkey::from_str(&program_id)?,
+        market: Pubkey::from_str(&market_pda)?,
+        base_mint: Pubkey::from_str(&base_mint)?,
+        quote_mint: Pubkey::from_str(&quote_mint)?,
+    })
+}
+
+async fn save_bot_wallets(
+    client: &Client,
+    market_id: i64,
+    market: &Pubkey,
+    maker: &Pubkey,
+    taker: &Pubkey,
+) -> Result<(), Box<dyn Error>> {
+    let market_pda = market.to_string();
+    let maker = maker.to_string();
+    let taker = taker.to_string();
+    client
+        .execute(
+            "insert into bot_wallets (market_id, market_pda, maker_pubkey, taker_pubkey)
+             values ($1, $2, $3, $4)
+             on conflict (market_id) do update set
+               market_pda = excluded.market_pda,
+               maker_pubkey = excluded.maker_pubkey,
+               taker_pubkey = excluded.taker_pubkey,
+               updated_at = now()",
+            &[&market_id, &market_pda, &maker, &taker],
+        )
+        .await?;
+    Ok(())
+}
 
 // invoke init vault of the program
 // invote deposit of the program
@@ -56,6 +131,7 @@ fn create_funded_ata(
 
 fn init_and_fund_vault(
     rpc: &RpcClient,
+    program_id: &Pubkey,
     payer: &Keypair,
     wallet: &Keypair,
     market: &Pubkey,
@@ -73,7 +149,7 @@ fn init_and_fund_vault(
         AccountMeta::new(system_program_id, false),
     ];
     let init_ix = Instruction {
-        program_id: PROGRAM_ID,
+        program_id: *program_id,
         data: vec![1],
         accounts,
     };
@@ -85,7 +161,7 @@ fn init_and_fund_vault(
     data.push(is_base as u8);
 
     let deposit_ix = Instruction {
-        program_id: PROGRAM_ID,
+        program_id: *program_id,
         data,
         accounts: vec![
             AccountMeta::new(wallet.pubkey(), true),
@@ -115,28 +191,33 @@ fn create_vault_ata(rpc: &RpcClient, payer: &Keypair, mint: &Pubkey, vault: &Pub
     ata
 }
 
-fn main() {
-    let mut args = args().skip(1);
-    let base_mint = args
-        .next()
-        .expect("usage: accounts-helper <base_mint> <quote_mint>");
-    let quote_mint = args
-        .next()
-        .expect("usage: accounts-helper <base_mint> <quote_mint>");
-    let payer = read_keypair_file("/Users/wenjoy/.config/solana/id.json").unwrap();
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn Error>> {
+    let database_url =
+        env::var("DATABASE_URL").unwrap_or_else(|_| DEFAULT_DATABASE_URL.to_string());
+    let db = connect_database(&database_url).await?;
+    let PreparedMarket {
+        id: market_id,
+        program_id,
+        market: market_pub,
+        base_mint: base_mint_pub,
+        quote_mint: quote_mint_pub,
+    } = load_prepared_market(&db).await?;
 
-    let url = args.next().unwrap_or("http://127.0.0.1:8899".to_string());
-    let rpc = solana_client::rpc_client::RpcClient::new(url);
+    let payer_path = env::var("SOLANA_PAYER_KEYPAIR").unwrap_or_else(|_| {
+        let home = env::var("HOME").expect("HOME is required to locate the Solana payer keypair");
+        format!("{home}/.config/solana/id.json")
+    });
+    let payer = read_keypair_file(payer_path).unwrap();
+
+    let url = env::args()
+        .nth(1)
+        .or_else(|| env::var("RPC_URL").ok())
+        .unwrap_or_else(|| "http://127.0.0.1:8899".to_string());
+    let rpc = RpcClient::new(url);
 
     let wallet1 = generate_wallet();
     let wallet2 = generate_wallet();
-    let base_mint_pub = Pubkey::from_str_const(&base_mint);
-    let quote_mint_pub = Pubkey::from_str_const(&quote_mint);
-
-    let (market_pub, _) = Pubkey::find_program_address(
-        &[b"market", base_mint_pub.as_ref(), quote_mint_pub.as_ref()],
-        &PROGRAM_ID,
-    );
 
     println!("market pub {market_pub}");
 
@@ -146,7 +227,7 @@ fn main() {
             market_pub.as_ref(),
             wallet1.pubkey().as_ref(),
         ],
-        &PROGRAM_ID,
+        &program_id,
     );
     let (vault2_pub, _) = Pubkey::find_program_address(
         &[
@@ -154,7 +235,7 @@ fn main() {
             market_pub.as_ref(),
             wallet2.pubkey().as_ref(),
         ],
-        &PROGRAM_ID,
+        &program_id,
     );
 
     const WALLET_FUND_LAMPORTS: u64 = 50_000_000; // 0.05 SOL, covers the 1,066,800 transfer + rent
@@ -164,6 +245,7 @@ fn main() {
     fund_wallet(&rpc, &payer, &wallet1.pubkey(), WALLET_FUND_LAMPORTS);
     init_and_fund_vault(
         &rpc,
+        &program_id,
         &payer,
         &wallet1,
         &market_pub,
@@ -183,6 +265,7 @@ fn main() {
     fund_wallet(&rpc, &payer, &wallet2.pubkey(), WALLET_FUND_LAMPORTS);
     init_and_fund_vault(
         &rpc,
+        &program_id,
         &payer,
         &wallet2,
         &market_pub,
@@ -196,4 +279,19 @@ fn main() {
         vault2_pub,
         wallet2.pubkey()
     );
+
+    save_bot_wallets(
+        &db,
+        market_id,
+        &market_pub,
+        &wallet1.pubkey(),
+        &wallet2.pubkey(),
+    )
+    .await?;
+    println!(
+        "saved maker {} and taker {} for market {market_pub}",
+        wallet1.pubkey(),
+        wallet2.pubkey()
+    );
+    Ok(())
 }
