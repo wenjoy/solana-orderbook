@@ -23,8 +23,8 @@ use crate::{
         state::{AppState, ProxyConfig},
     },
     chain::{
-        build_initialize_market, build_initialize_vault, load_settle_keypair, submit_instruction,
-        transfer_token,
+        build_initialize_market, build_initialize_vault, load_settle_keypair, mint_token,
+        submit_instruction,
     },
     engine::order::{Order, OrderBookSnapshot, OrderStatus, Side, Trade},
     error::{ApiError, ApiResult},
@@ -377,28 +377,18 @@ pub struct TokenAirdropRequest {
 }
 pub async fn request_token_airdrop(Json(req): Json<TokenAirdropRequest>) -> ApiResult<()> {
     let token_pid = &spl_token_interface::id();
-    let source = load_settle_keypair().map_err(|_| ApiError::Internale("unexpected 1".into()))?;
-    let source_pub = source.pubkey();
+    let authority = load_settle_keypair().map_err(|_| ApiError::Internale("unexpected 1".into()))?;
+    let authority_pub = authority.pubkey();
     let mint_pub =
         Pubkey::from_str(&req.mint).map_err(|_| ApiError::Internale("unexpected 3".into()))?;
-    let source_ata = spl_associated_token_account_interface::address::get_associated_token_address_with_program_id(&source_pub, &mint_pub, token_pid);
 
     let dest_pub = Pubkey::from_str(&req.destination)
         .map_err(|_| ApiError::Internale("unexpected 4".into()))?;
     let dest_ata = spl_associated_token_account_interface::address::get_associated_token_address_with_program_id(&dest_pub, &mint_pub, token_pid);
 
-    let decimal = 9;
-    transfer_token(
-        &source_ata,
-        &source_pub,
-        &dest_ata,
-        req.amount,
-        &mint_pub,
-        decimal,
-    )
-    .map_err(|e| {
-        eprintln!("transfer error {e}");
-        ApiError::BadRequest("not a valid transfer".into())
+    mint_token(&mint_pub, &dest_ata, &authority_pub, req.amount).map_err(|e| {
+        eprintln!("mint error {e}");
+        ApiError::BadRequest("not a valid mint".into())
     })?;
     Ok(())
 }

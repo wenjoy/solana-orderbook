@@ -10,7 +10,7 @@ use solana_sdk::{
     signer::Signer,
     transaction::Transaction,
 };
-use spl_token_interface::instruction::transfer_checked;
+use spl_token_interface::instruction::mint_to;
 
 use crate::api::settlement::pack_settle_trade;
 
@@ -117,24 +117,21 @@ pub fn submit_settle_trade(params: SubmitParams) -> Result<SubmitResult, String>
     })
 }
 
-pub fn transfer_token(
-    source: &Address,
-    authority: &Address,
-    destination: &Address,
-    amount: u64,
+pub fn mint_token(
     mint: &Address,
-    decimal: u8,
+    destination: &Address,
+    authority: &Address,
+    amount: u64,
 ) -> Result<String, Box<dyn Error>> {
-    //It's okay for demo because this account own all token generated in demo
-    let ix = transfer_checked(
+    // Mint straight into the destination ATA; no prefunded source account is needed,
+    // the hot wallet only has to be the mint authority.
+    let ix = mint_to(
         &spl_token_interface::id(),
-        source,
         mint,
         destination,
         authority,
         &[],
         amount,
-        decimal,
     )?;
     let rpc_url = env::var("SOLANA_RPC_URL")?;
     let sig = submit_instruction(&rpc_url, ix)?;
