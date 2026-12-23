@@ -26,7 +26,9 @@ export function formatUnits(amount: bigint, decimals: number | null): string {
 
 /* ---------- 交易价格 / 数量 ----------
  *
- * 价格显示直接按 base mint 精度缩放：humanPrice = rawPrice / 10^baseDecimals。
+ * 约定：
+ *   price_raw    = human price × 10^baseDecimals（显示时按 baseDecimals 缩放）
+ *   quantity_raw = 用户输入的数量，原样提交，不做精度放大
  */
 
 function toBigInt(value: number | bigint): bigint {
@@ -51,23 +53,12 @@ export function formatQty(
   return formatUnits(toBigInt(raw), baseDecimals);
 }
 
-/** 人类价格输入 → 链上 u64 price；无法用整数表示时返回 null */
-export function parsePrice(
-  input: string,
-  baseDecimals: number,
-  quoteDecimals: number
-): bigint | null {
-  const d = quoteDecimals - baseDecimals;
-  // raw = human × 10^d
-  if (d >= 0) return parseUnits(input, d);
-  // d < 0：raw = human / 10^(-d)，人类价格必须是整数且能被 10^(-d) 整除
-  const whole = parseUnits(input, 0);
-  if (whole == null) return null;
-  const unit = 10n ** BigInt(-d);
-  return whole % unit === 0n ? whole / unit : null;
+/** 人类价格输入 → 链上 u64 price：raw = human × 10^decimals */
+export function parsePrice(input: string, decimals: number): bigint | null {
+  return parseUnits(input, decimals);
 }
 
-/** 人类数量输入（base）→ 链上 u64 quantity */
-export function parseQty(input: string, baseDecimals: number): bigint | null {
-  return parseUnits(input, baseDecimals);
+/** 数量输入 → 链上 u64 quantity：按输入原样提交（必须是整数） */
+export function parseQty(input: string): bigint | null {
+  return parseUnits(input, 0);
 }

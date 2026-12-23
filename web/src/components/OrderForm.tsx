@@ -45,10 +45,9 @@ function checkBalance(
 }
 
 /**
- * 下单表单：用户只看到人类单位（1、10、0.5 …）。
- * 提交前在内部换算成链上 u64：
- *   quantity_raw = qty × 10^baseDecimals
- *   price_raw    = price × 10^(quoteDecimals − baseDecimals)
+ * 下单表单：提交前在内部换算成链上 u64：
+ *   quantity_raw = 输入的 quantity，原样提交
+ *   price_raw    = price × 10^baseDecimals
  */
 export function OrderFormControlled({
   user,
@@ -89,10 +88,8 @@ export function OrderFormControlled({
   const canTrade = walletConnected && accountState === "ready";
   const decimalsKnown = baseDecimals != null && quoteDecimals != null;
 
-  const priceRaw = decimalsKnown
-    ? parsePrice(price, baseDecimals, quoteDecimals)
-    : null;
-  const qtyRaw = baseDecimals != null ? parseQty(qty, baseDecimals) : null;
+  const priceRaw = decimalsKnown ? parsePrice(price, baseDecimals) : null;
+  const qtyRaw = parseQty(qty);
 
   const withinSafe =
     priceRaw != null &&

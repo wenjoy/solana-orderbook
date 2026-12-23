@@ -1,5 +1,5 @@
 import type { LocalOrder } from "../types";
-import { formatPrice, formatQty } from "../lib/amount";
+import { formatPrice } from "../lib/amount";
 
 interface Props {
   orders: LocalOrder[];
@@ -45,7 +45,7 @@ export function OpenOrders({
                 {o.side === "Bid" ? "BUY" : "SELL"}
               </span>{" "}
               <span className="text-gray-300">
-                {formatQty(o.remaining, baseDecimals)} @{" "}
+                {o.remaining} @{" "}
                 {formatPrice(o.price, baseDecimals ?? 0)}
               </span>
               <span className="ml-2 text-gray-600">#{o.id}</span>

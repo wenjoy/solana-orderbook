@@ -1,10 +1,9 @@
 /**
- * 后端与链上的 `price` / `quantity` 都是 **u64 最小单位**：
- * - `quantity` = base 最小单位（UI 内部按 10^baseDecimals 换算）
- * - `price`    = quote 最小单位 / base 最小单位（UI 内部按 10^(quoteDec-baseDec) 换算）
+ * 后端与链上的 `price` / `quantity` 都是 **u64**：
+ * - `price`    = 人类价格 × 10^baseDecimals（显示时按 baseDecimals 缩放）
+ * - `quantity` = 用户输入的数量，原样提交
  *
  * 链上结算按 quote = price × quantity 计算。
- * 界面上全部展示人类单位，换算只在内部进行。
  */
 export type Side = "Bid" | "Ask";
 
