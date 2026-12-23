@@ -71,7 +71,6 @@ impl MatchingEngine {
 
     fn match_ask(&mut self, taker: &mut Order, trades: &mut Vec<Trade>) {
         while taker.remaining() > 0 {
-            //TODO: handle maker and taker is same problem
             let Some(best_bid_price) = self.book.best_bid() else {
                 println!("no best bid price");
                 break;
@@ -88,10 +87,22 @@ impl MatchingEngine {
                 .get_mut(&best_bid_price)
                 .expect("not a valid bid price");
 
+            // Self-trade prevention: never match the taker against its own resting orders
+            // (the on-chain settle rejects a trade whose maker and taker vaults are the same).
+            // If the level holds no counterparty order, stop walking the book instead of
+            // skipping — otherwise the loop would keep picking the same best price forever.
+            if !price_level
+                .orders
+                .iter()
+                .any(|m| m.remaining() > 0 && m.user != taker.user)
+            {
+                break;
+            }
+
             for maker in price_level.orders.iter_mut() {
-                // if maker.user == taker.user {
-                //     continue;
-                // }
+                if maker.user == taker.user {
+                    continue;
+                }
 
                 let traded = maker.remaining().min(taker.remaining());
 
@@ -158,11 +169,19 @@ impl MatchingEngine {
                 .get_mut(&best_ask_price)
                 .expect("not a valid price");
 
+            // Self-trade prevention: see match_ask.
+            if !price_level
+                .orders
+                .iter()
+                .any(|m| m.remaining() > 0 && m.user != taker.user)
+            {
+                break;
+            }
+
             for maker in price_level.orders.iter_mut() {
-                //TODO: this not enough
-                // if maker.user == taker.user {
-                //     continue;
-                // }
+                if maker.user == taker.user {
+                    continue;
+                }
 
                 let traded = maker.remaining().min(taker.remaining());
 

@@ -32,7 +32,7 @@ fn test_matching_throughput() {
             market: "market".into(),
             id: Uuid::new_v4(),
             side: Side::Bid,
-            user: "limit".into(),
+            user: "taker".into(),
             price: Some(110),
             quantity: 5,
             filled_quantity: 0,

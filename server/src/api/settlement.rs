@@ -113,19 +113,31 @@ impl SettlementService {
     }
 
     async fn process_job(&self, mut job: SettlementJob) -> SettlementJob {
-        match self.config.mode {
-            //TODO: get rid of DryRun
-            SettlementMode::DryRun => {
-                job.status = SettlementStatus::Simulated;
-                job.signature = Some(format!("dry_run_sig_{}", job.id));
-                job.updated_at_ms = now_ms();
-            }
-            SettlementMode::Queue => {
-                //stay Pending
-                println!("job id: {}, settlement queued", job.id);
-            }
-            SettlementMode::HotWallet => {
-                job = self.submit_hot_wallet(job).await;
+        // Self-trade guard: when maker_user == taker_user the two vaults derive from the
+        // same owner and collapse into one account, which the on-chain SettleTrade rejects.
+        // Skip submission up front instead of sending a transaction that can only fail.
+        if job.trade.maker_user == job.trade.taker_user {
+            job.status = SettlementStatus::Failed;
+            job.error = Some(format!(
+                "self-trade skipped: maker and taker are the same account ({})",
+                job.trade.maker_user
+            ));
+            job.updated_at_ms = now_ms();
+        } else {
+            match self.config.mode {
+                //TODO: get rid of DryRun
+                SettlementMode::DryRun => {
+                    job.status = SettlementStatus::Simulated;
+                    job.signature = Some(format!("dry_run_sig_{}", job.id));
+                    job.updated_at_ms = now_ms();
+                }
+                SettlementMode::Queue => {
+                    //stay Pending
+                    println!("job id: {}, settlement queued", job.id);
+                }
+                SettlementMode::HotWallet => {
+                    job = self.submit_hot_wallet(job).await;
+                }
             }
         }
 

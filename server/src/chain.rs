@@ -79,6 +79,14 @@ pub fn submit_settle_trade(params: SubmitParams) -> Result<SubmitResult, String>
     let maker_owner = parse_pubkey(&params.maker_user, "maker_user")?;
     let taker_owner = parse_pubkey(&params.taker_user, "taker_user")?;
 
+    // Defense in depth: both vaults are PDAs derived from (market, owner), so the same
+    // owner means the same vault and the program would reject the trade anyway.
+    if maker_owner == taker_owner {
+        return Err(format!(
+            "self-trade rejected: maker_user and taker_user are the same account {maker_owner}"
+        ));
+    }
+
     let (maker_vault, _) = derive_user_vault(&program_id, &market, &maker_owner);
     let (taker_vault, _) = derive_user_vault(&program_id, &market, &taker_owner);
 

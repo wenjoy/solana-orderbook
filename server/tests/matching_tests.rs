@@ -3,12 +3,15 @@ use orderbook_engine::engine::MatchingEngine;
 use orderbook_engine::engine::order::*;
 use uuid::Uuid;
 
-fn make_limit_order(side: Side, price: u64, qty: u64) -> Order {
+const MAKER: &str = "alice";
+const TAKER: &str = "bob";
+
+fn make_limit_order_by(user: &str, side: Side, price: u64, qty: u64) -> Order {
     Order {
         market: "market".into(),
         id: Uuid::new_v4(),
         side,
-        user: "limit".into(),
+        user: user.into(),
         price: Some(price),
         quantity: qty,
         filled_quantity: 0,
@@ -17,12 +20,20 @@ fn make_limit_order(side: Side, price: u64, qty: u64) -> Order {
     }
 }
 
+fn make_limit_order(side: Side, price: u64, qty: u64) -> Order {
+    make_limit_order_by(MAKER, side, price, qty)
+}
+
+fn make_taker_order(side: Side, price: u64, qty: u64) -> Order {
+    make_limit_order_by(TAKER, side, price, qty)
+}
+
 fn make_market_order(side: Side, qty: u64) -> Order {
     Order {
         market: "market".into(),
         id: Uuid::new_v4(),
         side,
-        user: "market".into(),
+        user: TAKER.into(),
         price: None,
         quantity: qty,
         filled_quantity: 0,
@@ -40,7 +51,7 @@ fn test_simple_full_fill() {
     assert!(trades.is_empty());
     assert_eq!(sell_order.status, OrderStatus::Open);
 
-    let buy = make_limit_order(Side::Bid, 100, 10);
+    let buy = make_taker_order(Side::Bid, 100, 10);
     let (buy_order, trades) = engine.place_order(buy).unwrap();
 
     assert_eq!(trades.len(), 1);
@@ -60,7 +71,7 @@ fn test_partial_fill() {
 
     let sell = make_limit_order(Side::Ask, 100, 10);
     engine.place_order(sell).unwrap();
-    let buy = make_limit_order(Side::Bid, 100, 6);
+    let buy = make_taker_order(Side::Bid, 100, 6);
     let (buy_order, trades) = engine.place_order(buy).unwrap();
 
     assert_eq!(trades[0].price, 100);
@@ -88,7 +99,7 @@ fn test_multi_level_match() {
         .place_order(make_limit_order(Side::Ask, 102, 10))
         .unwrap();
 
-    let buy = make_limit_order(Side::Bid, 102, 22);
+    let buy = make_taker_order(Side::Bid, 102, 22);
     let (buy_order, trades) = engine.place_order(buy).unwrap();
 
     assert_eq!(buy_order.price, Some(102));
@@ -159,9 +170,10 @@ fn test_market_order_without_liquidity_does_not_rest() {
     assert_eq!(buy_order.status, OrderStatus::Cancelled);
 
     let snap = engine.get_snapshot(10);
-    assert!(snap.bids.is_empty());
     assert!(snap.asks.is_empty());
+    assert!(snap.bids.is_empty());
 }
+
 #[test]
 fn test_price_time_priority() {
     let mut engine = MatchingEngine::new();
@@ -173,9 +185,95 @@ fn test_price_time_priority() {
     let sell2 = make_limit_order(Side::Ask, 100, 5);
     engine.place_order(sell2).unwrap();
 
-    let buy = make_limit_order(Side::Bid, 100, 5);
+    let buy = make_taker_order(Side::Bid, 100, 5);
     let (_, trades) = engine.place_order(buy).unwrap();
 
     assert_eq!(trades.len(), 1);
     assert_eq!(trades[0].maker_order_id, sell_id);
+}
+
+// --- self-trade prevention ---
+
+#[test]
+fn test_self_trade_not_matched_on_bid() {
+    let mut engine = MatchingEngine::new();
+
+    // alice rests an ask, then alice bids against it: must not self-match.
+    let sell = make_limit_order_by(MAKER, Side::Ask, 100, 10);
+    engine.place_order(sell).unwrap();
+
+    let buy = make_limit_order_by(MAKER, Side::Bid, 100, 5);
+    let (buy_order, trades) = engine.place_order(buy).unwrap();
+
+    assert!(trades.is_empty());
+    assert_eq!(buy_order.filled_quantity, 0);
+    // limit order rests instead of being dropped
+    assert_eq!(buy_order.status, OrderStatus::Open);
+
+    let snap = engine.get_snapshot(10);
+    assert_eq!(snap.asks[0].quantity, 10);
+    assert!(snap.bids.iter().all(|b| b.quantity == 5));
+}
+
+#[test]
+fn test_self_trade_not_matched_on_ask() {
+    let mut engine = MatchingEngine::new();
+
+    let buy = make_limit_order_by(MAKER, Side::Bid, 100, 10);
+    engine.place_order(buy).unwrap();
+
+    let sell = make_limit_order_by(MAKER, Side::Ask, 100, 4);
+    let (sell_order, trades) = engine.place_order(sell).unwrap();
+
+    assert!(trades.is_empty());
+    assert_eq!(sell_order.filled_quantity, 0);
+    assert_eq!(sell_order.status, OrderStatus::Open);
+}
+
+#[test]
+fn test_self_order_skipped_but_other_maker_still_matches() {
+    let mut engine = MatchingEngine::new();
+
+    // alice is first in the queue, bob second at the same price.
+    engine
+        .place_order(make_limit_order_by("alice", Side::Ask, 100, 5))
+        .unwrap();
+    engine
+        .place_order(make_limit_order_by("bob", Side::Ask, 100, 5))
+        .unwrap();
+
+    let buy = make_limit_order_by("alice", Side::Bid, 100, 10);
+    let (buy_order, trades) = engine.place_order(buy).unwrap();
+
+    assert_eq!(trades.len(), 1);
+    assert_eq!(trades[0].quantity, 5);
+    assert_eq!(trades[0].maker_user, "bob");
+    assert_eq!(trades[0].taker_user, "alice");
+    assert_eq!(buy_order.filled_quantity, 5);
+    assert_eq!(buy_order.status, OrderStatus::PartiallyFilled);
+
+    let snap = engine.get_snapshot(10);
+    assert_eq!(snap.asks.len(), 1);
+    assert_eq!(snap.asks[0].quantity, 5);
+}
+
+#[test]
+fn test_self_order_at_best_level_stops_walk() {
+    let mut engine = MatchingEngine::new();
+
+    engine
+        .place_order(make_limit_order_by("alice", Side::Ask, 100, 5))
+        .unwrap();
+    engine
+        .place_order(make_limit_order_by("bob", Side::Ask, 101, 5))
+        .unwrap();
+
+    // best ask (100) only has alice's own order -> the engine stops, it does not
+    // skip ahead to a worse price level.
+    let buy = make_limit_order_by("alice", Side::Bid, 102, 10);
+    let (buy_order, trades) = engine.place_order(buy).unwrap();
+
+    assert!(trades.is_empty());
+    assert_eq!(buy_order.filled_quantity, 0);
+    assert_eq!(buy_order.status, OrderStatus::Open);
 }
