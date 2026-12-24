@@ -1,4 +1,4 @@
-create table markets (
+create table if not exists markets (
   id BIGSERIAL PRIMARY KEY,
   symbol text not null unique,
   base_symbol text not null,
