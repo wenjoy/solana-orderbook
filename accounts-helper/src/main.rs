@@ -1,4 +1,9 @@
-use std::{env, error::Error, str::FromStr};
+use std::{
+    env,
+    error::Error,
+    path::{Path, PathBuf},
+    str::FromStr,
+};
 
 use solana_client::rpc_client::RpcClient;
 use solana_keypair::{Keypair, read_keypair_file, write_keypair_file};
@@ -12,6 +17,107 @@ use spl_token::instruction::mint_to;
 use tokio_postgres::Client;
 
 const DEFAULT_DATABASE_URL: &str = "postgres://orderbook:123@127.0.0.1:6432/orderbook_markets";
+const DEFAULT_RPC_URL: &str = "http://127.0.0.1:8899";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum WalletRole {
+    Maker,
+    Taker,
+}
+
+impl WalletRole {
+    fn as_str(self) -> &'static str {
+        match self {
+            WalletRole::Maker => "maker",
+            WalletRole::Taker => "taker",
+        }
+    }
+
+    fn parse(value: &str) -> Option<Self> {
+        match value {
+            "maker" => Some(WalletRole::Maker),
+            "taker" => Some(WalletRole::Taker),
+            _ => None,
+        }
+    }
+}
+
+struct Cli {
+    role: Option<WalletRole>,
+    wallet: Option<String>,
+    rpc_url: String,
+}
+
+fn print_usage() {
+    eprintln!(
+        "Usage: accounts-helper [maker|taker] [--role maker|taker] [--wallet <PUBKEY|KEYPAIR_JSON>] [--rpc-url <URL>]"
+    );
+    eprintln!();
+    eprintln!("Creates and funds one wallet per run (or reuses the wallet passed with --wallet).");
+    eprintln!(
+        "Without --role, the first empty role for the latest market is used (maker, then taker)."
+    );
+}
+
+fn parse_cli() -> Result<Cli, Box<dyn Error>> {
+    let mut role = None;
+    let mut wallet = None;
+    let mut rpc_url = None;
+
+    let mut args = env::args().skip(1);
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "-h" | "--help" => {
+                print_usage();
+                std::process::exit(0);
+            }
+            "--role" => {
+                let value = args
+                    .next()
+                    .ok_or("--role requires a value: maker or taker")?;
+                role =
+                    Some(WalletRole::parse(&value).ok_or_else(|| {
+                        format!("invalid role '{value}'; expected maker or taker")
+                    })?);
+            }
+            "--wallet" => {
+                let value = args
+                    .next()
+                    .ok_or("--wallet requires a public key or keypair JSON path")?;
+                wallet = Some(value);
+            }
+            "--rpc-url" => {
+                let value = args.next().ok_or("--rpc-url requires a value")?;
+                rpc_url = Some(value);
+            }
+            other if other.starts_with("--") => {
+                return Err(format!("unknown argument '{other}'").into());
+            }
+            other if WalletRole::parse(other).is_some() && role.is_none() => {
+                role = WalletRole::parse(other);
+            }
+            other if other.starts_with("http://") || other.starts_with("https://") => {
+                rpc_url = Some(other.to_string());
+            }
+            other => {
+                if wallet.is_some() {
+                    return Err(format!("unexpected extra argument '{other}'").into());
+                }
+                wallet = Some(other.to_string());
+            }
+        }
+    }
+
+    let rpc_url = rpc_url
+        .or_else(|| env::var("RPC_URL").ok())
+        .unwrap_or_else(|| DEFAULT_RPC_URL.to_string());
+
+    Ok(Cli {
+        role,
+        wallet,
+        rpc_url,
+    })
+}
 
 struct PreparedMarket {
     id: i64,
@@ -29,6 +135,17 @@ async fn connect_database(database_url: &str) -> Result<Client, Box<dyn Error>> 
         }
     });
     Ok(client)
+}
+
+async fn ensure_wallet_columns_nullable(client: &Client) -> Result<(), Box<dyn Error>> {
+    client
+        .batch_execute(
+            "alter table bot_wallets
+               alter column maker_pubkey drop not null,
+               alter column taker_pubkey drop not null",
+        )
+        .await?;
+    Ok(())
 }
 
 async fn load_prepared_market(client: &Client) -> Result<PreparedMarket, Box<dyn Error>> {
@@ -61,28 +178,80 @@ async fn load_prepared_market(client: &Client) -> Result<PreparedMarket, Box<dyn
     })
 }
 
-async fn save_bot_wallets(
+async fn resolve_role(
+    client: &Client,
+    market_id: i64,
+    requested: Option<WalletRole>,
+) -> Result<WalletRole, Box<dyn Error>> {
+    if let Some(role) = requested {
+        return Ok(role);
+    }
+
+    let existing = client
+        .query_opt(
+            "select maker_pubkey, taker_pubkey from bot_wallets where market_id = $1",
+            &[&market_id],
+        )
+        .await?;
+    let (maker, taker): (Option<String>, Option<String>) = match existing {
+        Some(row) => (row.try_get("maker_pubkey")?, row.try_get("taker_pubkey")?),
+        None => (None, None),
+    };
+
+    if maker.is_none() {
+        return Ok(WalletRole::Maker);
+    }
+    if taker.is_none() {
+        return Ok(WalletRole::Taker);
+    }
+
+    Err(format!(
+        "maker ({}) and taker ({}) are already set for market {}; pass --role maker or --role taker to replace one",
+        maker.unwrap_or_default(),
+        taker.unwrap_or_default(),
+        market_id
+    )
+    .into())
+}
+
+async fn save_bot_wallet(
     client: &Client,
     market_id: i64,
     market: &Pubkey,
-    maker: &Pubkey,
-    taker: &Pubkey,
+    role: WalletRole,
+    wallet: &Pubkey,
 ) -> Result<(), Box<dyn Error>> {
     let market_pda = market.to_string();
-    let maker = maker.to_string();
-    let taker = taker.to_string();
-    client
-        .execute(
-            "insert into bot_wallets (market_id, market_pda, maker_pubkey, taker_pubkey)
-             values ($1, $2, $3, $4)
-             on conflict (market_id) do update set
-               market_pda = excluded.market_pda,
-               maker_pubkey = excluded.maker_pubkey,
-               taker_pubkey = excluded.taker_pubkey,
-               updated_at = now()",
-            &[&market_id, &market_pda, &maker, &taker],
-        )
-        .await?;
+    let wallet = wallet.to_string();
+
+    match role {
+        WalletRole::Maker => {
+            client
+                .execute(
+                    "insert into bot_wallets (market_id, market_pda, maker_pubkey)
+                     values ($1, $2, $3)
+                     on conflict (market_id) do update set
+                       market_pda = excluded.market_pda,
+                       maker_pubkey = excluded.maker_pubkey,
+                       updated_at = now()",
+                    &[&market_id, &market_pda, &wallet],
+                )
+                .await?;
+        }
+        WalletRole::Taker => {
+            client
+                .execute(
+                    "insert into bot_wallets (market_id, market_pda, taker_pubkey)
+                     values ($1, $2, $3)
+                     on conflict (market_id) do update set
+                       market_pda = excluded.market_pda,
+                       taker_pubkey = excluded.taker_pubkey,
+                       updated_at = now()",
+                    &[&market_id, &market_pda, &wallet],
+                )
+                .await?;
+        }
+    }
     Ok(())
 }
 
@@ -93,9 +262,51 @@ fn generate_wallet() -> Keypair {
     let wallet = solana_keypair::Keypair::new();
     let pubkey = wallet.pubkey();
 
-    println!("genrated pubkey {}", pubkey);
+    println!("generated pubkey {}", pubkey);
     write_keypair_file(&wallet, format!("./{}.json", pubkey)).expect("write wallet file failed");
     wallet
+}
+
+fn load_or_generate_wallet(input: Option<&str>) -> Result<Keypair, Box<dyn Error>> {
+    let Some(value) = input else {
+        return Ok(generate_wallet());
+    };
+
+    let direct_path = Path::new(value);
+    if direct_path.is_file() {
+        return read_keypair_file(direct_path).map_err(|error| {
+            format!(
+                "failed to read keypair file {}: {error}",
+                direct_path.display()
+            )
+            .into()
+        });
+    }
+
+    let pubkey = Pubkey::from_str(value).map_err(|_| {
+        format!("wallet '{value}' is neither an existing keypair file nor a valid public key")
+    })?;
+    let path = PathBuf::from(format!("./{pubkey}.json"));
+    if !path.is_file() {
+        return Err(format!(
+            "no keypair file found for wallet {pubkey} at {}; pass the keypair JSON path with --wallet",
+            path.display()
+        )
+        .into());
+    }
+
+    let wallet = read_keypair_file(&path)
+        .map_err(|error| format!("failed to read keypair file {}: {error}", path.display()))?;
+    if wallet.pubkey() != pubkey {
+        return Err(format!(
+            "keypair file {} belongs to {}, not {pubkey}",
+            path.display(),
+            wallet.pubkey()
+        )
+        .into());
+    }
+    println!("loaded existing pubkey {}", wallet.pubkey());
+    Ok(wallet)
 }
 
 fn fund_wallet(rpc: &RpcClient, payer: &Keypair, wallet: &Pubkey, lamports: u64) {
@@ -220,11 +431,21 @@ fn create_vault_ata(rpc: &RpcClient, payer: &Keypair, mint: &Pubkey, vault: &Pub
     ata
 }
 
+fn is_vault_initialized(rpc: &RpcClient, vault: &Pubkey) -> bool {
+    rpc.get_account(vault)
+        .map(|account| account.data.first() == Some(&1))
+        .unwrap_or(false)
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
+    let cli = parse_cli()?;
+
     let database_url =
         env::var("DATABASE_URL").unwrap_or_else(|_| DEFAULT_DATABASE_URL.to_string());
     let db = connect_database(&database_url).await?;
+    ensure_wallet_columns_nullable(&db).await?;
+
     let PreparedMarket {
         id: market_id,
         program_id,
@@ -233,100 +454,57 @@ async fn main() -> Result<(), Box<dyn Error>> {
         quote_mint: quote_mint_pub,
     } = load_prepared_market(&db).await?;
 
+    let role = resolve_role(&db, market_id, cli.role).await?;
+
     let payer_path = env::var("SOLANA_PAYER_KEYPAIR").unwrap_or_else(|_| {
         let home = env::var("HOME").expect("HOME is required to locate the Solana payer keypair");
         format!("{home}/.config/solana/id.json")
     });
     let payer = read_keypair_file(payer_path).unwrap();
 
-    let url = env::args()
-        .nth(1)
-        .or_else(|| env::var("RPC_URL").ok())
-        .unwrap_or_else(|| "http://127.0.0.1:8899".to_string());
-    let rpc = RpcClient::new(url);
+    let rpc = RpcClient::new(cli.rpc_url);
 
-    let wallet1 = generate_wallet();
-    let wallet2 = generate_wallet();
+    let wallet = load_or_generate_wallet(cli.wallet.as_deref())?;
+    let wallet_pub = wallet.pubkey();
 
     println!("market pub {market_pub}");
+    println!("configuring {} wallet {wallet_pub}", role.as_str());
 
-    let (vault1_pub, _) = Pubkey::find_program_address(
-        &[
-            b"user_vault",
-            market_pub.as_ref(),
-            wallet1.pubkey().as_ref(),
-        ],
-        &program_id,
-    );
-    let (vault2_pub, _) = Pubkey::find_program_address(
-        &[
-            b"user_vault",
-            market_pub.as_ref(),
-            wallet2.pubkey().as_ref(),
-        ],
+    let (vault_pub, _) = Pubkey::find_program_address(
+        &[b"user_vault", market_pub.as_ref(), wallet_pub.as_ref()],
         &program_id,
     );
 
-    const WALLET_FUND_LAMPORTS: u64 = 50_000_000; // 0.05 SOL, covers the 1,066,800 transfer + rent
+    if is_vault_initialized(&rpc, &vault_pub) {
+        println!("vault {vault_pub} already initialized for {wallet_pub}; skipping funding");
+    } else {
+        const WALLET_FUND_LAMPORTS: u64 = 50_000_000; // 0.05 SOL, covers the 1,066,800 transfer + rent
 
-    let wallet1_base_ata = create_funded_ata(&rpc, &base_mint_pub, &wallet1.pubkey(), &payer);
-    let vault1_base_ata = create_vault_ata(&rpc, &payer, &base_mint_pub, &vault1_pub);
-    let wallet1_quote_ata = create_funded_ata(&rpc, &quote_mint_pub, &wallet1.pubkey(), &payer);
-    let vault1_quote_ata = create_vault_ata(&rpc, &payer, &quote_mint_pub, &vault1_pub);
-    fund_wallet(&rpc, &payer, &wallet1.pubkey(), WALLET_FUND_LAMPORTS);
-    init_and_fund_vault(
-        &rpc,
-        &program_id,
-        &payer,
-        &wallet1,
-        &market_pub,
-        &vault1_pub,
-        &wallet1_base_ata,
-        &vault1_base_ata,
-        &wallet1_quote_ata,
-        &vault1_quote_ata,
-    );
+        let wallet_base_ata = create_funded_ata(&rpc, &base_mint_pub, &wallet_pub, &payer);
+        let vault_base_ata = create_vault_ata(&rpc, &payer, &base_mint_pub, &vault_pub);
+        let wallet_quote_ata = create_funded_ata(&rpc, &quote_mint_pub, &wallet_pub, &payer);
+        let vault_quote_ata = create_vault_ata(&rpc, &payer, &quote_mint_pub, &vault_pub);
+        fund_wallet(&rpc, &payer, &wallet_pub, WALLET_FUND_LAMPORTS);
+        init_and_fund_vault(
+            &rpc,
+            &program_id,
+            &payer,
+            &wallet,
+            &market_pub,
+            &vault_pub,
+            &wallet_base_ata,
+            &vault_base_ata,
+            &wallet_quote_ata,
+            &vault_quote_ata,
+        );
+        println!("created and funded vault {vault_pub} for {wallet_pub}");
+    }
+
+    save_bot_wallet(&db, market_id, &market_pub, role, &wallet_pub).await?;
     println!(
-        "create and fund vault {} for {}",
-        vault1_pub,
-        wallet1.pubkey()
-    );
-
-    let wallet2_base_ata = create_funded_ata(&rpc, &base_mint_pub, &wallet2.pubkey(), &payer);
-    let vault2_base_ata = create_vault_ata(&rpc, &payer, &base_mint_pub, &vault2_pub);
-    let wallet2_quote_ata = create_funded_ata(&rpc, &quote_mint_pub, &wallet2.pubkey(), &payer);
-    let vault2_quote_ata = create_vault_ata(&rpc, &payer, &quote_mint_pub, &vault2_pub);
-    fund_wallet(&rpc, &payer, &wallet2.pubkey(), WALLET_FUND_LAMPORTS);
-    init_and_fund_vault(
-        &rpc,
-        &program_id,
-        &payer,
-        &wallet2,
-        &market_pub,
-        &vault2_pub,
-        &wallet2_base_ata,
-        &vault2_base_ata,
-        &wallet2_quote_ata,
-        &vault2_quote_ata,
-    );
-    println!(
-        "create and fund vault {} for {}",
-        vault2_pub,
-        wallet2.pubkey()
-    );
-
-    save_bot_wallets(
-        &db,
-        market_id,
-        &market_pub,
-        &wallet1.pubkey(),
-        &wallet2.pubkey(),
-    )
-    .await?;
-    println!(
-        "saved maker {} and taker {} for market {market_pub}",
-        wallet1.pubkey(),
-        wallet2.pubkey()
+        "saved {} {} for market {market_pub}",
+        role.as_str(),
+        wallet_pub
     );
     Ok(())
 }

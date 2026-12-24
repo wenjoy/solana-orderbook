@@ -1,22 +1,38 @@
 # Accounts helper
 
-Creates and funds the maker/taker wallets used by the bot.
+Creates and funds one bot wallet (maker or taker) per run.
 
 ## Workflow
 
 1. Run `programs/scripts/prepare.sh`. It saves the latest market's base mint,
    quote mint, program ID and market PDA in the `markets` table.
-2. Run `cargo run` from this directory. No mint arguments are needed; the helper
-   reads the latest prepared market from PostgreSQL.
-3. After both wallets are funded and their vaults are initialized, the helper
-   upserts their public keys into `bot_wallets`.
-4. Run the bot with `cargo run` from the `bot` directory. It reads the market PDA
+2. Run `cargo run` from this directory once for each wallet. Each invocation
+   creates (or reuses) exactly one wallet, funds it, initializes and deposits
+   into its vault, then saves its public key into `bot_wallets`.
+3. Run the bot with `cargo run` from the `bot` directory. It reads the market PDA
    and maker/taker public keys from PostgreSQL.
+
+## Options
+
+```
+cargo run -- [maker|taker] [--role maker|taker] [--wallet <PUBKEY|KEYPAIR_JSON>] [--rpc-url <URL>]
+```
+
+- `--role maker|taker` (or bare `maker` / `taker`): which wallet slot to configure.
+  If omitted, the helper fills the first empty role for the latest market
+  (maker first, then taker). Use `--role` to replace an existing wallet.
+- `--wallet <PUBKEY|KEYPAIR_JSON>`: reuse an existing wallet instead of generating
+  a new one. Pass either a keypair JSON path, or a public key whose keypair file
+  exists at `./<pubkey>.json` in the current directory.
+- `--rpc-url <URL>` (or a bare `http(s)://...` argument): RPC endpoint.
+  Defaults to `RPC_URL` or `http://127.0.0.1:8899`.
+
+If the passed wallet already has an initialized vault for the latest market,
+funding is skipped and only the database entry is updated.
 
 `DATABASE_URL` defaults to the local Docker database
 `postgres://orderbook:123@127.0.0.1:6432/orderbook_markets` in both the helper and
 bot. Set it explicitly for another environment.
 
-The helper uses `http://127.0.0.1:8899` by default. Override the RPC endpoint with
-`RPC_URL` or pass it as the sole optional argument. The payer keypair defaults to
-`$HOME/.config/solana/id.json`; override it with `SOLANA_PAYER_KEYPAIR`.
+The payer keypair defaults to `$HOME/.config/solana/id.json`; override it with
+`SOLANA_PAYER_KEYPAIR`.
