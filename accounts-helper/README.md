@@ -30,6 +30,13 @@ cargo run -- [maker|taker] [--role maker|taker] [--wallet <PUBKEY|KEYPAIR_JSON>]
 If the passed wallet already has an initialized vault for the latest market,
 funding is skipped and only the database entry is updated.
 
+## Environment variables
+
+On startup the helper loads variables from a `.env` file via `dotenvy`
+(searched in the current directory, then parent directories). Existing shell
+environment variables take precedence over the file. Copy `env.example` to
+`.env` to get started.
+
 `DATABASE_URL` defaults to the local Docker database
 `postgres://orderbook:123@127.0.0.1:6432/orderbook_markets` in both the helper and
 bot. Set it explicitly for another environment.
