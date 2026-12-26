@@ -32,7 +32,7 @@ services:
       SOLANA_RPC_URL: ${SOLANA_RPC_URL}
       SETTLEMENT_MODE: ${SETTLEMENT_MODE:-onchain}
       SETTLEMENT_PROGRAM_ID: ${SETTLEMENT_PROGRAM_ID}
-      AUTHORITY_KEYPAIR: ${AUTHORITY_KEYPAIR:-/root/.config/solana/id.json}
+      SETTLEMENT_KEYPAIR: ${SETTLEMENT_KEYPAIR:-/root/.config/solana/id.json}
     volumes:
       - ~/.config/solana:/root/.config/solana:ro
     ports:
