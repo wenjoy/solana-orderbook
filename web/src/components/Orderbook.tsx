@@ -9,7 +9,7 @@ interface Props {
   onPriceClick?: (price: number, side: "Bid" | "Ask") => void;
 }
 
-const VISIBLE_LEVELS = 5;
+const VISIBLE_LEVELS = 15;
 
 export function Orderbook({
   bids,

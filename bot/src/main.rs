@@ -300,7 +300,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         initial_mid_price: 150,
         tick_size: 1,
         base_qty: 100,
-        depth_levels: 5,
+        depth_levels: 10,
         taker_interval_ticks: 2,
         loop_interval_secs: 2,
         decimal: 9,
